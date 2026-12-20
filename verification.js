@@ -16,6 +16,12 @@ function decrypt(value){
  const b=Buffer.from(value,'base64'),d=crypto.createDecipheriv('aes-256-gcm',key(),b.subarray(0,12));
  d.setAuthTag(b.subarray(-16));return Buffer.concat([d.update(b.subarray(12,-16)),d.final()]);
 }
+function privateLink(value){
+ if(typeof value!=='string'||value.length>2000)throw Error('Enter a valid private HTTPS link.');
+ let u;try{u=new URL(value)}catch{throw Error('Enter a valid private HTTPS link.')}
+ if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))throw Error('Enter a valid private HTTPS link.');
+ return u.href;
+}
 function imageBytes(value){
  if(typeof value!=='string'||!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error('Upload a JPG or PNG image.');
  const b=Buffer.from(value.split(',')[1],'base64');
@@ -42,14 +48,25 @@ function installVerification(app,db,auth){
   if(name.length<2||name.length>120||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||! /^\+?[0-9 ()-]{8,20}$/.test(phone)||!docTypes.includes(b.documentType)||b.consent!==true||b.nameMatch!==true)return res.status(400).json({error:'Complete all fields and confirm the document and photo match.'});
   let url;try{url=new URL(instagram)}catch{}
   if(!url||url.protocol!=='https:'||!['instagram.com','www.instagram.com'].includes(url.hostname)||!/^\/[A-Za-z0-9._]+\/?$/.test(url.pathname))return res.status(400).json({error:'Enter a valid Instagram profile URL.'});
-  let portrait,document;try{portrait=encrypt(imageBytes(b.portrait));document=encrypt(imageBytes(b.document))}catch(e){return res.status(400).json({error:e.message})}
+  let privateFiles;try{
+   if(b.portraitLink&&b.documentLink){
+    privateFiles={portraitLink:encrypt(Buffer.from(privateLink(b.portraitLink))),documentLink:encrypt(Buffer.from(privateLink(b.documentLink)))};
+   }else{
+    privateFiles={portrait:encrypt(imageBytes(b.portrait)),document:encrypt(imageBytes(b.document))};
+   }
+  }catch(e){return res.status(400).json({error:e.message})}
   const request={status:'pending',requestedAt:new Date().toISOString(),legalName:name,email,whatsapp:phone,instagram:url.origin+url.pathname,documentType:b.documentType};
-  await saveImages(req.user.id,{portrait,document});await save(req.user.id,request);res.json(publicStatus(request));
+  await saveImages(req.user.id,privateFiles);await save(req.user.id,request);res.json(publicStatus(request));
  });
  app.get('/api/admin/verification',auth(['admin']),async(req,res)=>{
   const users=await db.prepare("SELECT u.id,u.name,u.role,c.handle,c.city,c.category,c.about FROM users u LEFT JOIN creator_profiles c ON c.id=u.id WHERE u.role IN ('creator','admin')").all();
-  const result=[];for(const u of users){const r=await read(u.id);result.push({...u,status:'none',...r,hasImages:r.status==='pending'&&!!(await readImages(u.id)).document})}
+  const result=[];for(const u of users){const r=await read(u.id),files=await readImages(u.id);result.push({...u,status:'none',...r,hasImages:r.status==='pending'&&!!files.document,hasLinks:r.status==='pending'&&!!files.documentLink})}
   res.json(result.sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||(b.requestedAt||'').localeCompare(a.requestedAt||'')));
+ });
+ app.get('/api/admin/verification/:id/link/:kind',auth(['admin']),async(req,res)=>{
+  if(!['portrait','document'].includes(req.params.kind))return res.sendStatus(404);
+  const files=await readImages(req.params.id),v=files[req.params.kind+'Link'];if(!v)return res.sendStatus(404);
+  try{const url=privateLink(decrypt(v).toString('utf8'));res.set('Cache-Control','no-store');res.json({url})}catch{return res.status(500).json({error:'Unable to read review link.'})}
  });
  app.get('/api/admin/verification/:id/image/:kind',auth(['admin']),async(req,res)=>{
   if(!['portrait','document'].includes(req.params.kind))return res.sendStatus(404);
