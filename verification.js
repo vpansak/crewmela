@@ -37,7 +37,7 @@ function installVerification(app,db,auth){
  app.get('/api/verification',(req,res)=>{if(!req.user)return res.status(401).json({error:'Sign in first.'});return read(req.user.id).then(r=>res.json(publicStatus(r)))});
  app.post('/api/verification',auth(['creator']),async(req,res)=>{
   if(req.user.onboardingRequired)return res.status(400).json({error:'Complete your profile first.'});
-  const current=await read(req.user.id);if(current.status==='approved'||current.status==='pending'&&current.legalName)return res.json(publicStatus(current));
+  const current=await read(req.user.id);
   const b=req.body||{},name=String(b.legalName||'').trim(),email=String(b.email||'').trim(),phone=String(b.whatsapp||'').trim(),instagram=String(b.instagram||'').trim();
   if(name.length<2||name.length>120||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||! /^\+?[0-9 ()-]{8,20}$/.test(phone)||!docTypes.includes(b.documentType)||b.consent!==true||b.nameMatch!==true)return res.status(400).json({error:'Complete all fields and confirm the document and photo match.'});
   let url;try{url=new URL(instagram)}catch{}
