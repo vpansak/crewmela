@@ -63,7 +63,7 @@ function installVerification(app,db,auth){
   const {status,badge}=req.body;
   if(!['approved','rejected'].includes(status)||(status==='approved'&&!badges.includes(badge)))return res.status(400).json({error:'Choose a valid decision and badge.'});
   const {portrait,document,...metadata}=current;
-  const decision={...metadata,status,reviewedAt:new Date().toISOString(),reviewedBy:req.user.id,...(status==='approved'?{badge}:{badge:undefined})};
+  const decision={...(status==='approved'?metadata:{}),status,reviewedAt:new Date().toISOString(),reviewedBy:req.user.id,...(status==='approved'?{badge}:{})};
   await save(id,decision);await db.prepare('DELETE FROM platform_settings WHERE key=?').run(imageKey(id));res.json(publicStatus(decision));
  });
 }
