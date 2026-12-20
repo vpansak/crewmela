@@ -73,7 +73,7 @@ home = async function() {
     $('#search-form').onsubmit=event=>{event.preventDefault();query=$('#search').value;loadCreators()};
     return loadCreators();
   }
-  $('#app').innerHTML=header()+`<main class="social-feed home-feed"><div id="social-posts" aria-live="polite" aria-busy="true"><div class="feed-skeleton" role="status"><span class="sr-only">Loading videos</span><div class="skeleton-author"></div><div class="skeleton-video"></div></div></div></main>`+footer();
+  $('#app').innerHTML=header()+`<main class="social-feed home-feed"><section class="feed-intro" aria-label="Creator feed"><div><div class="feed-kicker"><span aria-hidden="true"></span> CREOMELA DISCOVER</div><h1>Creator stories</h1><p>Explore the latest work from creators.</p></div><a class="feed-browse" href="#categories" aria-label="Browse categories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Categories</span></a></section><div id="social-posts" aria-live="polite" aria-busy="true"><div class="feed-skeleton" role="status"><span class="sr-only">Loading videos</span><div class="skeleton-author"></div><div class="skeleton-video"></div></div></div></main>`+footer();
   try {
     const posts=await api('/posts');
     $('#social-posts').innerHTML=posts.length?posts.map(feedPost).join(''):'<div class="empty"><b>The next story starts here.</b>Approved creators can share Instagram, YouTube, Facebook and Google Drive videos.<br><button class="btn" onclick="accountEntry()">Create your ID</button></div>';
