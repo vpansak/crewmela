@@ -86,11 +86,11 @@ function adminPostForm(id){
 function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function downloadAdminCsv(rows,name){const blob=new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function exportInquiries(){const rows=filteredInquiries();downloadAdminCsv([['Reference','Creator','Username','Company','Calling number','WhatsApp number','Email','Company social media','Website','Requirement','More details','Budget INR','Status','Received'],...rows.map(i=>[i.id,i.creatorName,i.creatorHandle,i.companyName,i.phone,i.whatsapp,i.email,(i.companySocials||[]).map(link=>link.platform+': '+link.url).join('\n'),i.website,i.requirements,i.additionalDetails,i.budget,i.status,i.createdAt])],'creomela-inquiries.csv')}
-function adminFilterBar(status=true){return `<div class="admin-filter-bar"><input id="admin-search" type="search" aria-label="Search" placeholder="Search ${status?'inquiries':'users'}…" value="${esc(adminFilters.query)}">${status?`<select id="admin-status" aria-label="Status"><option value="">All status</option>${adminData.statuses.map(s=>`<option value="${s}" ${adminFilters.status===s?'selected':''}>${esc(adminLabels[s]||s)}</option>`).join('')}</select><label>From<input id="admin-from" type="date" value="${esc(adminFilters.from)}"></label><label>To<input id="admin-to" type="date" value="${esc(adminFilters.to)}"></label><button class="btn" id="admin-export">Export CSV</button>`:`<select id="admin-user-role" aria-label="User role"><option value="">All users</option>${['creator','brand','admin'].map(r=>`<option ${adminFilters.role===r?'selected':''}>${r}</option>`).join('')}</select>`}</div>`}
+function adminFilterBar(status=true){return `<div class="admin-filter-bar"><input id="admin-search" type="search" aria-label="Search" placeholder="${status?'Search inquiries…':'Search name, username, email or mobile…'}" value="${esc(adminFilters.query)}">${status?`<select id="admin-status" aria-label="Status"><option value="">All status</option>${adminData.statuses.map(s=>`<option value="${s}" ${adminFilters.status===s?'selected':''}>${esc(adminLabels[s]||s)}</option>`).join('')}</select><label>From<input id="admin-from" type="date" value="${esc(adminFilters.from)}"></label><label>To<input id="admin-to" type="date" value="${esc(adminFilters.to)}"></label><button class="btn" id="admin-export">Export CSV</button>`:`<select id="admin-user-role" aria-label="User role"><option value="">All users</option>${['creator','brand','admin'].map(r=>`<option ${adminFilters.role===r?'selected':''}>${r}</option>`).join('')}</select>`}</div>`}
 function drawAdminRows(){
  const tab=adminTab();
  if(tab==='inquiries')$('#admin-rows').innerHTML=inquiryTable(filteredInquiries());
- if(tab==='users'){const q=adminFilters.query.toLowerCase();$('#admin-rows').innerHTML=usersTable(adminData.users.filter(u=>(!adminFilters.role||u.role===adminFilters.role)&&[u.name,u.email,u.handle,u.profile.contactEmail,u.profile.phone,u.profile.whatsapp,u.verificationContact?.legalName,u.verificationContact?.email,u.verificationContact?.whatsapp].join(' ').toLowerCase().includes(q)))}
+ if(tab==='users'){const q=adminFilters.query.toLowerCase();$('#admin-rows').innerHTML=usersTable(adminData.users.filter(u=>(!adminFilters.role||u.role===adminFilters.role)&&([u.name,u.email,u.handle,u.profile.contactEmail,u.profile.phone,u.profile.whatsapp,u.profile.instagramUrl,u.verificationContact?.legalName,u.verificationContact?.email,u.verificationContact?.whatsapp].join(' ').toLowerCase().includes(q)||(/^[-+()\s\d]+$/.test(q)&&q.replace(/\D/g,'').length>=3&&[u.profile.phone,u.profile.whatsapp,u.verificationContact?.whatsapp].some(n=>String(n||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')))))))}
  wireAdminTables();
 }
 async function adminSettings(){
@@ -220,24 +220,38 @@ function toggleAdminPassword(button){const input=button.previousElementSibling;c
 let verificationFocus='';
 async function adminVerification(){
  const content=$('#admin-content');content.innerHTML='<p role="status">Loading profile reviews…</p>';
+ const focus=verificationFocus;verificationFocus='';
  try{
   const all=await api('/admin/verification');if(!content.isConnected)return;
-  const rows=verificationFocus?all.filter(r=>r.id===verificationFocus):all;verificationFocus='';
-  content.innerHTML='<section class="admin-panel"><h2>Profile verification</h2><p>Review the submitted face and masked document photos before approving. Badges are CreoMela badges.</p>'+
-   rows.map((r,i)=>'<article class="verification-row"><div><strong>'+esc(r.name)+'</strong><p>'+esc(r.handle||r.role)+' · '+esc(r.status)+(r.badge?' · '+esc(r.badge):'')+'</p>'+
-   (r.legalName?'<dl class="admin-details">'+[['Document name',r.legalName],['Document type',r.documentType],['Instagram',r.instagram],['Contact email',r.email],['WhatsApp',r.whatsapp]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl>':'')+
-   (r.hasImages?'<button class="btn secondary" data-image="portrait" data-row="'+i+'">View face photo</button> <button class="btn secondary" data-image="document" data-row="'+i+'">View document</button>':'')+
-   '</div><div><label>Badge <select data-badge="'+i+'">'+[['blue','Blue · Reviewed profile'],['yellow','Yellow · Major creator'],['red','Red · CreoMela creator'],['green','Green · CreoMela team']].map(([v,l])=>'<option value="'+v+'" '+(r.badge===v?'selected':'')+'>'+l+'</option>').join('')+
-   '</select></label><button class="btn" data-review-approve="'+i+'">Approve badge</button><button class="btn secondary" data-review-reject="'+i+'">Decline / remove</button></div></article>').join('')+'</section>';
+  const rows=all.filter(r=>r.status!=='rejected'&&(focus?r.id===focus:['pending','approved'].includes(r.status)));
+  const badgeOptions=[['blue','Blue · Reviewed profile'],['yellow','Yellow · Major creator'],['red','Red · CreoMela creator'],['green','Green · CreoMela team']];
+  content.innerHTML='<section class="admin-panel"><h2>Profile verification</h2><p>Review submitted photos and assign a badge.</p>'+
+   (rows.map((r,i)=>'<article class="verification-row"><div><strong>'+esc(r.name)+'</strong><p role="status">'+esc(r.handle||r.role)+' · '+esc(r.status==='pending'?'Pending':r.status==='approved'?'Approved':'No request')+(r.badge?' · '+esc(r.badge):'')+'</p>'+
+    (r.legalName?'<dl class="admin-details">'+[['Document name',r.legalName],['Document type',r.documentType],['Instagram',r.instagram],['Contact email',r.email],['WhatsApp',r.whatsapp]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl>':'')+
+    (r.hasImages?'<button class="btn secondary" data-image="portrait" data-row="'+i+'">View face photo</button> <button class="btn secondary" data-image="document" data-row="'+i+'">View document</button>':'')+
+    '</div><div><label>Badge <select data-badge="'+i+'">'+badgeOptions.map(([v,l])=>'<option value="'+v+'" '+(r.badge===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '<button class="btn" data-review-approve="'+i+'">'+(r.status==='approved'?'Update badge':'Approve badge')+'</button>'+
+    (r.status==='pending'?'<button class="btn secondary" data-review-reject="'+i+'">Reject request</button>':'')+
+    '<p class="error" data-review-error="'+i+'" role="alert"></p></div></article>').join('')||'<p>No verification requests to show.</p>')+'</section>';
   content.querySelectorAll('[data-image]').forEach(b=>b.onclick=async()=>{
    try{
     const r=rows[Number(b.dataset.row)],response=await fetch('/api/admin/verification/'+encodeURIComponent(r.id)+'/image/'+b.dataset.image,{credentials:'same-origin',cache:'no-store'});
     if(!response.ok)throw Error('Image unavailable.');const url=URL.createObjectURL(await response.blob());
     modal('<h2>Private review image</h2><img id="private-review-image" alt="Private verification image" style="max-width:100%;max-height:65vh;object-fit:contain">');
-    const img=$('#private-review-image');img.onload=()=>URL.revokeObjectURL(url);img.onerror=()=>URL.revokeObjectURL(url);img.src=url;
+    const img=$('#private-review-image');img.onload=()=>URL.revokeObjectURL(url);img.src=url;
    }catch(e){toast(e.message)}
   });
-  const decide=async(i,status)=>{try{const badge=content.querySelector('[data-badge="'+i+'"]').value;await api('/admin/verification/'+encodeURIComponent(rows[i].id),{method:'PATCH',body:JSON.stringify({status,badge})});await adminVerification();toast('Review updated.')}catch(e){toast(e.message)}};
+  const decide=async(i,status)=>{
+   const row=content.querySelector('[data-review-approve="'+i+'"]').closest('.verification-row');
+   const buttons=row.querySelectorAll('button'),error=row.querySelector('[data-review-error="'+i+'"]');
+   buttons.forEach(b=>b.disabled=true);error.textContent='';
+   try{
+    const badge=content.querySelector('[data-badge="'+i+'"]').value;
+    const result=await api('/admin/verification/'+encodeURIComponent(rows[i].id),{method:'PATCH',body:JSON.stringify({status,badge})});
+    if(result.status!==status)throw Error('The review was not saved. Please refresh.');
+    await adminVerification();toast(status==='approved'?'Verification approved.':'Request rejected.');
+   }catch(e){error.textContent=e.message;buttons.forEach(b=>b.disabled=false)}
+  };
   content.querySelectorAll('[data-review-approve]').forEach(b=>b.onclick=()=>decide(Number(b.dataset.reviewApprove),'approved'));
   content.querySelectorAll('[data-review-reject]').forEach(b=>b.onclick=()=>decide(Number(b.dataset.reviewReject),'rejected'));
  }catch(e){content.textContent=e.message}
