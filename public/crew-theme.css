@@ -148,3 +148,35 @@ h1,h2,h3,h4,.wordmark{color:#29233f}
  .category-tile h3{font-size:15px}.category-tile .category-thumbnail{border-radius:10px;margin-bottom:8px}
 }
 @media(prefers-reduced-motion:reduce){.category-tile:hover{transform:none}}
+
+/* Feed layout */
+.home-feed{max-width:740px;padding:0 22px;margin:28px auto 64px}
+.feed-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 26px;margin:0 0 22px;border:1px solid #e2d7f5;border-radius:22px;background:radial-gradient(ellipse at 95% 0,#dfd1ff 0,transparent 54%),linear-gradient(115deg,#fff,#f4edff);box-shadow:0 8px 25px #47326e0b;position:relative;overflow:hidden}
+.feed-kicker{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.15em;color:#6544a9}
+.feed-kicker span{width:8px;height:8px;border-radius:50%;background:#8b62e2;box-shadow:0 0 0 4px #8b62e21c}
+.feed-intro h1{font-size:clamp(26px,4vw,37px);line-height:1.18;letter-spacing:-.05em;margin:9px 0 4px;color:#28203f}
+.feed-intro p{font-size:14px;color:#635a75;margin:0}
+.feed-browse{display:inline-flex;align-items:center;gap:7px;border:1px solid #d4c5ef;background:#ffffffc9;color:#57369d;border-radius:13px;padding:10px 13px;font-size:13px;font-weight:700;flex:none;box-shadow:0 3px 10px #4930750a}
+.feed-browse svg{width:17px;height:17px}.feed-browse:hover{background:#fff;border-color:#a88bdf}
+.home-feed .social-post{border-radius:22px;box-shadow:0 12px 35px #34234e14,0 2px 6px #34234e09;border:1px solid #e4ddef}
+.home-feed .post-video{display:block;width:100%;background:#201b31}
+.home-feed .post-actions{padding:15px 19px;min-height:66px}
+.home-feed .post-profile-link{color:#6544ad;font-weight:700}
+.home-feed .post-action-buttons{display:flex;align-items:center;gap:9px}
+.home-feed .post-action-buttons .btn{border-radius:24px;padding:10px 20px}
+.home-feed .post-email{border-radius:24px;background:#f6f0ff;color:#5d3b9e;border-color:#e1d4f6}
+@media(min-width:801px){
+ .app-navigation{padding-top:28px;gap:8px}
+ .app-navigation a{border-radius:15px;gap:13px;padding:12px 15px}
+ .app-navigation a[aria-current=page]{box-shadow:0 5px 16px #160c3533,inset 0 1px 0 #ffffff25}
+}
+@media(max-width:800px){
+ .home-feed{padding:0 12px;margin:14px auto 30px}
+ .feed-intro{padding:18px 16px;margin-bottom:14px;border-radius:18px;gap:8px}
+ .feed-intro h1{font-size:25px}.feed-intro p{font-size:12px}
+ .feed-kicker{font-size:9px;letter-spacing:.1em}
+ .feed-browse{padding:9px;border-radius:11px}.feed-browse span{display:none}
+ .home-feed .social-post{border:1px solid #e4ddef;border-radius:17px;margin-bottom:14px}
+ .home-feed .post-actions{padding:10px 12px;min-height:54px}
+ .home-feed .post-action-buttons .btn{padding:8px 14px}
+}
