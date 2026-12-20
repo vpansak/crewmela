@@ -357,9 +357,12 @@ function helpPage(){
  const button=$('#request-verification'),status=$('#verification-status');
  if(button){
   const show=r=>{
+   const submitted=r.status==='pending'&&r.hasSubmission;
+   button.hidden=submitted||r.status==='approved';
+   button.style.display=button.hidden?'none':'';
    button.disabled=false;
-   button.textContent=r.status==='approved'||r.hasSubmission?'Update verification details':r.status==='pending'?'Complete verification form':'Get verified';
-   status.textContent=r.status==='rejected'?'Your previous request was declined. You can submit the form again.':r.status==='pending'?(r.hasSubmission?'Your request is with the admin team.':'Complete the form to send your request for review.'):r.status==='approved'?'Your profile review is approved. Submitting new details will request another review.':'';
+   button.textContent=r.status==='rejected'?'Try again':r.status==='pending'?'Complete verification form':'Get verified';
+   status.textContent=submitted?'Your verification has been submitted. Please wait for 24 to 48 hours. Our team will review it soon.':r.status==='rejected'?'Your request has been rejected. Please try again.':r.status==='approved'?'Your verification has been approved.':r.status==='pending'?'Complete the form to send your request for review.':'';
   };
   api('/verification').then(show).catch(e=>{status.textContent=e.message});
   button.onclick=()=>openVerificationForm(show,status,button);
