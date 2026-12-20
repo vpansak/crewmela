@@ -87,3 +87,64 @@ body{background:radial-gradient(ellipse at 100% 0,#e9eef9 0,transparent 45rem),r
 .verification-badge{display:inline-grid;place-items:center;vertical-align:middle;width:19px;height:19px;border-radius:50%;color:white;flex:none}.verification-badge svg{width:16px;height:16px}.badge-blue{background:#1877d2}.badge-yellow{background:#f2ca23;color:#3e3000}.badge-red{background:#cf303b}.badge-green{background:#16834b}.post-actions:has(.verification-badge){justify-content:flex-start}.post-action-buttons{margin-left:auto}.verification-row{border-bottom:1px solid #dce2e9;padding:14px 0;display:grid;gap:10px}.verification-row>div:last-child{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.verification-row select{padding:8px;border:1px solid #dce2e9;border-radius:8px}
 
 .app-top{justify-content:space-between}.notification-bell{position:relative;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;color:#fff;background:#ffffff12;border:1px solid #ffffff30}.notification-bell svg{width:23px;height:23px}.notification-dot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:#ffac62;border:1px solid #172a46}.notification-dot[hidden]{display:none}.notification-item{border:1px solid #e1e5ec;border-radius:12px;padding:14px 16px;margin:10px 0}.notification-item.unread{background:#fff5eb;border-color:#ebc9a5}.notification-item small{color:#64748b}body:has(.notification-page){padding:0!important}
+
+/* Editorial palette and responsive surfaces */
+:root {
+ --cm-navy:#25213e; --cm-navy-soft:#383051; --cm-saffron:#7554ce;
+ --cm-amber:#d8c5ff; --cm-warm:#f3edff; --orange:#7554ce;
+ --accent:#7554ce; --ink:#29243d; --muted:#666176; --line:#e5e0ef;
+ --bg:#f8f7fc; --paper:#fff; --cm-shadow:0 10px 30px #32244d0b,0 2px 6px #32244d07;
+}
+body{background:radial-gradient(ellipse at 95% 0,#e8e1ff 0,transparent 36rem),radial-gradient(ellipse at 0 18%,#fff0e7 0,transparent 34rem),#f8f7fc}
+.app-top{background:linear-gradient(115deg,#211c37,#393057);border-bottom:2px solid #a98df5;box-shadow:0 5px 24px #28213b20}
+.app-top .brandmark,.admin-sidebar .brandmark{background:linear-gradient(135deg,#9474ed,#6243bc);border-color:#b29af6;box-shadow:0 4px 12px #1d123b30,3px 3px 0 #ffffff1a}
+.app-navigation,.admin-sidebar{background:linear-gradient(165deg,#2e2647,#211c36)}
+.app-navigation a{color:#ded7ee}
+.app-navigation a[aria-current=page],.admin-sidebar nav a[aria-current=page]{background:linear-gradient(120deg,#7958d4,#6241b5);border-color:#a68bea;color:#fff;box-shadow:0 5px 16px #160c3533,inset 0 1px 0 #ffffff25}
+.app-navigation a:hover:not([aria-current=page]){background:#ffffff12}
+.app-navigation a[aria-current=page] .nav-icon{background:#ffffff24}
+.notification-bell{background:#ffffff14;border-color:#ffffff30}
+.notification-dot{background:#ffad83}
+h1,h2,h3,h4,.wordmark{color:#29233f}
+.feed-heading,.social-feed>h1{border-color:#e3ddef}
+.feed-heading h1:after,.social-feed>h1:after,.eyebrow:before{background:#8663dd}
+.social-post,.account-card,.panel,.card,.admin-panel,.admin-lead-card,.creator-result{border-color:#e5e0ef;box-shadow:var(--cm-shadow)}
+.social-post{border-radius:20px;background:#fff}
+.post-author{background:linear-gradient(110deg,#f3edff,#fff 80%);border-color:#e9e1f8}
+.post-author .avatar{border-color:#cbb8f5}
+.post-author .niche,.post-email{background:#f3edff;color:#583aa5;border-color:#ddd0fa}
+.post-actions{background:#fff;border-color:#ece7f5}
+.btn,.btn.dark{background:linear-gradient(115deg,#7958d4,#6241b5);border-color:#6849bd;color:white;box-shadow:0 4px 12px #6849bd26,inset 0 1px 0 #ffffff26}
+.btn:hover,.btn.dark:hover{background:#5735a8;border-color:#5735a8}
+.btn.secondary{background:#f5f0ff;border-color:#ded2f6;color:#5735a8}
+.btn.secondary:hover,.post-email:hover{background:#eae0ff;border-color:#c8b3f2}
+.text-button,.auth-switch button,.eyebrow{color:#6543b3}
+.icon-button:hover{background:#f3edff;border-color:#c9b5f1}
+.account-card,.modal{border-top-color:#8663dd}
+.account-card input:focus,.account-card textarea:focus,.account-card select:focus,.modal input:focus,.modal textarea:focus,.modal select:focus,.social-feed input:focus{outline-color:#8663dd;border-color:#8663dd;box-shadow:0 0 0 5px #8663dd22}
+.auth-switch,.setup-photo{background:#f5f0ff}
+.category-tile,.category-tile:nth-child(3n),.category-tile:nth-child(3n+2){background:#fff;border:1px solid #e4ddef;color:#29233f;padding:12px;text-align:left;border-radius:20px;box-shadow:var(--cm-shadow);min-width:0}
+.category-tile:after{display:none}
+.category-tile .category-thumbnail{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;border-radius:13px;margin:0 0 12px}
+.category-tile h3,.category-tile:nth-child(3n) h3,.category-tile:nth-child(3n+2) h3{color:#29233f;font-size:17px;margin:0 2px 3px}
+.category-tile .tiny,.category-tile:nth-child(3n) .tiny,.category-tile:nth-child(3n+2) .tiny{color:#6b538e;margin-left:2px;font-size:12px}
+.category-tile:hover{border-color:#a78be9;box-shadow:0 10px 24px #60449c20;transform:translateY(-3px)}
+.more-categories{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
+#search-form>input,#category-search{border-color:#e0d9ed}
+.creator-result{border-left-color:#9275e1}
+.inquiry-identity{background:linear-gradient(120deg,#29213f,#493669);border-color:#564476}
+.admin-header,.own-profile .profile-summary,.creator-posts-page>.profile-summary{background:linear-gradient(115deg,#f2eaff,#fff 78%);border-color:#e3d8f5}
+.admin-stats section{background:linear-gradient(145deg,#fff,#f6f0ff);border-top-color:#9275e1}
+.admin-table th{background:#393052}.admin-table tbody tr:nth-child(even){background:#faf7ff}
+.admin-status.is-new,.admin-count,.notice{background:#f2eaff;color:#5835a0;border-color:#ded0f5}
+.empty,.home-feed .empty{background:linear-gradient(135deg,#fff,#f4edff);border-color:#d9caed}
+#toast{background:#29213f;border-color:#51416d}
+:focus-visible{outline-color:#9877e8}
+@media(max-width:800px){
+ .app-navigation{background:linear-gradient(110deg,#2e2647,#211c36);border-top:1px solid #514369}
+ .app-navigation a[aria-current=page]{background:linear-gradient(120deg,#7958d4,#6241b5)}
+ .more-categories{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .category-tile,.category-tile:nth-child(3n),.category-tile:nth-child(3n+2){padding:9px;border-radius:16px;min-height:0}
+ .category-tile h3{font-size:15px}.category-tile .category-thumbnail{border-radius:10px;margin-bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){.category-tile:hover{transform:none}}
