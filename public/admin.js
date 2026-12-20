@@ -225,14 +225,23 @@ async function adminVerification(){
   const all=await api('/admin/verification');if(!content.isConnected)return;
   const rows=all.filter(r=>r.status!=='rejected'&&(focus?r.id===focus:['pending','approved'].includes(r.status)));
   const badgeOptions=[['blue','Blue · Reviewed profile'],['yellow','Yellow · Major creator'],['red','Red · CreoMela creator'],['green','Green · CreoMela team']];
-  content.innerHTML='<section class="admin-panel"><h2>Profile verification</h2><p>Review submitted photos and assign a badge.</p>'+
+  content.innerHTML='<section class="admin-panel"><h2>Profile verification</h2><p>Review submitted links and assign a badge.</p>'+
    (rows.map((r,i)=>'<article class="verification-row"><div><strong>'+esc(r.name)+'</strong><p role="status">'+esc(r.handle||r.role)+' · '+esc(r.status==='pending'?'Pending':r.status==='approved'?'Approved':'No request')+(r.badge?' · '+esc(r.badge):'')+'</p>'+
     (r.legalName?'<dl class="admin-details">'+[['Document name',r.legalName],['Document type',r.documentType],['Instagram',r.instagram],['Contact email',r.email],['WhatsApp',r.whatsapp]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl>':'')+
+    (r.hasLinks?'<button class="btn secondary" data-review-link="portrait" data-row="'+i+'">Face photo link</button> <button class="btn secondary" data-review-link="document" data-row="'+i+'">Document link</button>':'')+
     (r.hasImages?'<button class="btn secondary" data-image="portrait" data-row="'+i+'">View face photo</button> <button class="btn secondary" data-image="document" data-row="'+i+'">View document</button>':'')+
     '</div><div><label>Badge <select data-badge="'+i+'">'+badgeOptions.map(([v,l])=>'<option value="'+v+'" '+(r.badge===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
     '<button class="btn" data-review-approve="'+i+'">'+(r.status==='approved'?'Update badge':'Approve badge')+'</button>'+
     (r.status==='pending'?'<button class="btn secondary" data-review-reject="'+i+'">Reject request</button>':'')+
     '<p class="error" data-review-error="'+i+'" role="alert"></p></div></article>').join('')||'<p>No verification requests to show.</p>')+'</section>';
+  content.querySelectorAll('[data-review-link]').forEach(b=>b.onclick=async()=>{
+   try{
+    const r=rows[Number(b.dataset.row)],response=await fetch('/api/admin/verification/'+encodeURIComponent(r.id)+'/link/'+b.dataset.reviewLink,{credentials:'same-origin',cache:'no-store'});
+    if(!response.ok)throw Error('Review link unavailable.');
+    const {url}=await response.json();
+    modal('<h2>Private review link</h2><p>Open the link using an account with permission to view it.</p><a class="btn" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">Open link ↗</a>');
+   }catch(e){toast(e.message)}
+  });
   content.querySelectorAll('[data-image]').forEach(b=>b.onclick=async()=>{
    try{
     const r=rows[Number(b.dataset.row)],response=await fetch('/api/admin/verification/'+encodeURIComponent(r.id)+'/image/'+b.dataset.image,{credentials:'same-origin',cache:'no-store'});
