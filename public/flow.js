@@ -167,7 +167,7 @@ dashboard = async function() {
     const posts=user.role==='creator'?await api('/posts?creator='+encodeURIComponent(user.id)):[];
     const creatorLink=user.role==='creator'?await api('/creator-link').catch(()=>null):null;
     const handle=creatorLink?.handle || (details.instagramUrl?new URL(details.instagramUrl).pathname.split('/').filter(Boolean)[0]:user.name);
-    $('#app').innerHTML=header()+`<main class="social-feed own-profile"><div class="profile-title"><h1>${esc(handle)}</h1><button class="icon-button" aria-label="Settings" onclick="openSettings()">⚙</button></div><section class="profile-summary ${creatorLink?.premium?'premium-profile':''}"><button class="profile-photo-button" aria-label="Change profile photo" onclick="changeProfilePhoto()">${avatarMarkup(details.photoUrl,user.name)}<span class="photo-badge" aria-hidden="true">＋</span></button><div><h2>${esc(user.name)} ${verifiedLabel(creatorLink?.reviewBadge)} ${premiumLabel(creatorLink?.premium)}</h2><p>${user.role==='creator'?'Creator':'Brand'}${details.city?' · '+esc(details.city):''}</p><span>${user.role==='creator'?posts.length+(posts.length===1?' post':' posts'):esc(details.businessCategory||'')}</span></div></section><div class="profile-buttons"><button class="btn secondary" id="profile-edit">Edit profile</button>${user.role==='creator'?'<button class="btn" onclick="openPost()">＋ Post</button><button class="btn secondary" onclick="openTweet()">Tweet</button>':'<a class="btn" href="#explore">Browse creators</a>'}</div>${creatorLink?`<section class="bio-link-panel"><label for="creator-bio-link">Your bio link</label><div class="bio-link-row"><input id="creator-bio-link" readonly value="${esc(location.origin+creatorLink.path)}" aria-label="Your public creator link"><button class="btn secondary" id="copy-creator-link">Copy link</button><button class="btn secondary" id="share-creator-link">Share</button></div><p>Put this in your Instagram bio so brands can send you a requirement.</p></section>`:''}<div id="my-posts">${posts.length?posts.map(feedPost).join(''):user.role==='creator'?'<div class="empty"><b>Share your first post.</b>Add a video link to show your work.</div>':'<div class="empty"><b>Find your next creator.</b>Search by name, category or location.</div>'}</div></main>`+footer();
+    $('#app').innerHTML=header()+`<main class="social-feed own-profile"><div class="profile-title"><h1>${esc(handle)}</h1><button class="icon-button" aria-label="Settings" onclick="openSettings()">⚙</button></div><section class="profile-summary ${creatorLink?.premium?'premium-profile':''}"><button class="profile-photo-button" aria-label="Change profile photo" onclick="changeProfilePhoto()">${avatarMarkup(details.photoUrl,user.name)}<span class="photo-badge" aria-hidden="true">＋</span></button><div><h2>${esc(user.name)} ${verifiedLabel(creatorLink?.reviewBadge)} ${premiumLabel(creatorLink?.premium)}</h2><p>${user.role==='creator'?'Creator':'Brand'}${details.city?' · '+esc(details.city):''}</p><span>${user.role==='creator'?posts.length+(posts.length===1?' post':' posts'):esc(details.businessCategory||'')}</span></div></section><div class="profile-buttons"><button class="btn secondary" id="profile-edit">Edit profile</button>${user.role==='creator'?'<button class="btn" onclick="openPost()">＋ Post</button><button class="btn secondary" onclick="openTweet()">Tweet</button><button class="btn secondary" onclick="openCreatorInquiries()">Inquiries</button>':'<a class="btn" href="#explore">Browse creators</a>'}</div>${creatorLink?`<section class="bio-link-panel"><label for="creator-bio-link">Your bio link</label><div class="bio-link-row"><input id="creator-bio-link" readonly value="${esc(location.origin+creatorLink.path)}" aria-label="Your public creator link"><button class="btn secondary" id="copy-creator-link">Copy link</button><button class="btn secondary" id="share-creator-link">Share</button></div><p>Put this in your Instagram bio so brands can send you a requirement.</p></section>`:''}<div id="my-posts">${posts.length?posts.map(feedPost).join(''):user.role==='creator'?'<div class="empty"><b>Share your first post.</b>Add a video link to show your work.</div>':'<div class="empty"><b>Find your next creator.</b>Search by name, category or location.</div>'}</div></main>`+footer();
     $('#profile-edit').onclick=()=>beginSetup(true);
     if(creatorLink){$('#copy-creator-link').onclick=copyCreatorLink;$('#share-creator-link').onclick=shareCreatorLink;}
   }catch(error){toast(error.message)}
@@ -406,19 +406,54 @@ async function updateNotificationIndicator(){
  const dot=$('.notification-dot');if(!dot||!user)return;
  try{const rows=await api('/notifications');if(dot.isConnected)dot.hidden=!rows.some(n=>!n.read)}catch{}
 }
+function inquiryReviewCard(r){
+ return `<article class="notification-item"><div class="eyebrow">INQUIRY · ${esc(r.id)}</div><h2>${esc(r.companyName)}</h2><p class="admin-long-text">${esc(r.requirements||r.title||'')}</p><dl class="admin-details">${[['Email',r.email],['Phone',r.phone],['WhatsApp',r.whatsapp],['Website',r.website],['Budget',r.budget?money(r.budget):''],['Social links',(r.companySocials||[]).map(x=>x.platform+': '+x.url).join(' · ')],['More details',r.additionalDetails]].filter(([,v])=>v).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+ ${r.state==='pending'?`<button class="btn" data-review="${esc(r.id)}" data-decision="accepted">Approve</button> <button class="btn secondary" data-review="${esc(r.id)}" data-decision="declined">Decline</button>`:`<p>${r.state==='accepted'?'Approved':'Declined'}</p>`}
+ <p class="tiny">CreoMela contact ${/^\d{8,15}$/.test(r.contactNumber||'')?`<a href="tel:${esc(r.contactNumber)}">+${esc(r.contactNumber)}</a>`:''}</p></article>`;
+}
+function bindInquiryDecisions(root,refresh){
+ root.querySelectorAll('[data-review]').forEach(b=>b.onclick=async()=>{
+  b.disabled=true;
+  try{await api('/creator-inquiries/'+encodeURIComponent(b.dataset.review)+'/decision',{method:'POST',body:JSON.stringify({state:b.dataset.decision})});await refresh()}
+  catch(e){b.disabled=false;toast(e.message)}
+ });
+}
+async function creatorInquiriesPage(){
+ if(!user)return authScreen(false);
+ if(user.role!=='creator'){location.hash='dashboard';return}
+ $('#app').innerHTML=`<main class="help-page"><div class="help-top"><button class="help-back" id="inquiries-back">← Back</button><span>CreoMela</span></div><section class="help-intro"><h1>Your inquiries</h1><p>Review requests sent to you by the admin.</p></section><div id="creator-inquiries-list">Loading…</div></main>`;
+ $('#inquiries-back').onclick=()=>location.hash='dashboard';
+ const list=$('#creator-inquiries-list');
+ try{const rows=await api('/creator-inquiries');if(!list.isConnected)return;list.innerHTML=rows.map(inquiryReviewCard).join('')||'<p class="empty">No inquiries yet.</p>';bindInquiryDecisions(list,creatorInquiriesPage)}
+ catch(error){if(list.isConnected)list.textContent=error.message}
+}
 async function notificationsPage(){
  if(!user)return authScreen(false);
- $('#app').innerHTML=`<main class="help-page notification-page"><div class="help-top"><button class="help-back" id="notification-back">← Back</button><span>CreoMela</span></div><section class="help-intro"><div class="eyebrow">YOUR ACCOUNT</div><h1>Notifications</h1><p>Updates related to your CreoMela account.</p></section><div id="notification-list" role="status">Loading notifications…</div></main>`;
+ $('#app').innerHTML=`<main class="help-page notification-page"><div class="help-top"><button class="help-back" id="notification-back">← Back</button><span>CreoMela</span><button class="icon-button" id="notification-trash" aria-label="Select notifications to delete" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div><section class="help-intro"><div class="eyebrow">YOUR ACCOUNT</div><h1>Notifications</h1><p>Updates related to your CreoMela account.</p>${user.role==='creator'?'<a class="text-button" href="#creator-inquiries">View all inquiries</a>':''}</section>
+ <div id="notification-tools" class="account-card" style="display:none;padding:1rem;margin:1rem 0;border:1px solid var(--border,#665a82);border-radius:16px"><label><input type="checkbox" id="notification-all"> Select all</label> <button class="btn" id="notification-delete" disabled>Delete selected</button> <button class="btn secondary" id="notification-cancel">Cancel</button></div><div id="notification-list" role="status">Loading notifications…</div></main>`;
  $('#notification-back').onclick=()=>{location.hash='dashboard'};
- const list=$('#notification-list');
+ const list=$('#notification-list'),trash=$('#notification-trash'),tools=$('#notification-tools'),all=$('#notification-all'),del=$('#notification-delete');
+ let selecting=false;
+ const update=()=>{const boxes=[...list.querySelectorAll('.notification-check')],selected=boxes.filter(x=>x.checked);del.disabled=!selected.length;del.textContent='Delete selected'+(selected.length?' ('+selected.length+')':'');all.checked=!!boxes.length&&selected.length===boxes.length;all.indeterminate=selected.length>0&&selected.length<boxes.length};
+ const mode=value=>{selecting=value;trash.setAttribute('aria-pressed',String(value));tools.style.display=value?'':'none';list.querySelectorAll('.notification-select').forEach(x=>x.style.display=value?'':'none');if(!value)list.querySelectorAll('.notification-check').forEach(x=>x.checked=false);update()};
+ trash.onclick=()=>mode(!selecting);$('#notification-cancel').onclick=()=>mode(false);
+ all.onchange=()=>{list.querySelectorAll('.notification-check').forEach(x=>x.checked=all.checked);update()};
+ list.onchange=event=>{if(event.target.matches('.notification-check'))update()};
+ del.onclick=async()=>{
+  const ids=[...list.querySelectorAll('.notification-check:checked')].map(x=>x.value);if(!ids.length)return;
+  del.disabled=true;
+  try{await api('/notifications/delete',{method:'POST',body:JSON.stringify({ids})});await notificationsPage();toast('Notifications deleted.')}
+  catch(error){toast(error.message);update()}
+ };
  try{
   const [rows,reviews]=await Promise.all([api('/notifications'),user.role==='creator'?api('/creator-inquiries'):Promise.resolve([])]);if(!list.isConnected)return;
-  list.innerHTML=reviews.map(r=>`<article class="notification-item"><div class="eyebrow">INQUIRY · ${esc(r.id)}</div><h2>${esc(r.companyName)}</h2><p class="admin-long-text">${esc(r.requirements||r.title||'')}</p><dl class="admin-details">${[['Email',r.email],['Phone',r.phone],['WhatsApp',r.whatsapp],['Website',r.website],['Budget',r.budget?money(r.budget):''],['Social links',(r.companySocials||[]).map(x=>x.platform+': '+x.url).join(' · ')],['More details',r.additionalDetails]].filter(([,v])=>v).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  ${r.state==='pending'?`<button class="btn" data-review="${esc(r.id)}" data-decision="accepted">Approve</button> <button class="btn" data-review="${esc(r.id)}" data-decision="declined">Decline</button>`:`<p>${r.state==='accepted'?'Approved':'Declined'}</p>`}
-  <p class="tiny">CreoMela contact ${/^\d{8,15}$/.test(r.contactNumber||'')?`<a href="tel:${esc(r.contactNumber)}">+${esc(r.contactNumber)}</a>`:''}</p></article>`).join('')+rows.map(n=>`<article class="notification-item ${n.read?'':'unread'}"><p>${esc(n.message)}</p><small>${esc(n.created||'')}</small></article>`).join('')||'<p class="empty">No notifications yet.</p>';
-  list.querySelectorAll('[data-review]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/creator-inquiries/'+encodeURIComponent(b.dataset.review)+'/decision',{method:'POST',body:JSON.stringify({state:b.dataset.decision})});await notificationsPage()}catch(e){b.disabled=false;toast(e.message)}});
+  list.innerHTML=rows.map(n=>{
+   const review=reviews.find(r=>n.message==='Inquiry '+r.id+' is ready for your review.');
+   return `<div class="notification-entry"><label class="notification-select" style="display:none"><input class="notification-check" type="checkbox" value="${esc(n.id)}"> Select notification</label>${review?inquiryReviewCard(review):`<article class="notification-item ${n.read?'':'unread'}"><p>${esc(n.message)}</p><small>${esc(n.created||'')}</small></article>`}</div>`;
+  }).join('')||'<p class="empty">No notifications yet.</p>';
+  mode(selecting);bindInquiryDecisions(list,notificationsPage);
   if(rows.some(n=>!n.read))await api('/notifications/read',{method:'POST'});
- }catch(e){if(list.isConnected)list.textContent=e.message}
+ }catch(error){if(list.isConnected)list.textContent=error.message}
 }
 
 async function verificationImage(file){
@@ -476,4 +511,11 @@ openSettings=function(){
    catch(error){$('#change-email-status').textContent=error.message}finally{b.disabled=false}
   };
  };
+};
+
+function openCreatorInquiries(){location.hash='creator-inquiries'}
+const routeBeforeCreatorInquiries=route;
+route=async function(){
+ if(location.hash==='#creator-inquiries')return creatorInquiriesPage();
+ return routeBeforeCreatorInquiries();
 };
