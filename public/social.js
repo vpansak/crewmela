@@ -128,13 +128,22 @@ async function toggleFeedVideo(video) {
 function openPost(){
  if(!user)return accountEntry();
  if(user.role!=='creator'||user.status!=='approved')return toast('An active creator account is required.');
- modal(`<div class="eyebrow">CREATOR POST</div><h2>Create a post</h2><form id="new-post"><label for="post-platform">Post type</label><select id="post-platform" name="platform">${['Text','Web link','Direct video','Instagram','YouTube','Facebook','Google Drive'].map(p=>`<option>${p}</option>`).join('')}</select><div id="post-text-field"><label for="post-text">What would you like to share?</label><textarea id="post-text" name="text" maxlength="2000" required rows="5" placeholder="Write a post…"></textarea></div><div id="post-link-field" hidden><label for="post-url">Link</label><input id="post-url" name="url" type="url" placeholder="https://"></div><p class="tiny" id="post-hint"></p><p class="error" id="form-error" role="alert"></p><button class="btn" type="submit">Publish</button></form>`);
- const change=()=>{const type=$('#post-platform').value,isText=type==='Text';$('#post-text-field').hidden=!isText;$('#post-text').required=isText;$('#post-link-field').hidden=isText;$('#post-url').required=!isText;$('#post-hint').textContent=isText?'Your post appears on your profile and in the feed.':type==='Web link'?'Share any public HTTPS link, including X or Instagram.':'Share an authorized video link from the selected platform.'};
- $('#post-platform').onchange=change;change();
+ modal(`<h2>Create a post</h2><form id="new-post"><label for="post-platform">Platform</label><select id="post-platform" name="platform">${['Direct video','Instagram','YouTube','Facebook','Google Drive','Web link'].map(p=>`<option>${p}</option>`).join('')}</select><label for="post-url">Link</label><input id="post-url" name="url" type="url" required placeholder="https://"><p class="tiny">Share an authorized video or web link.</p><p class="error" id="form-error" role="alert"></p><button class="btn" type="submit">Post</button></form>`);
  $('#new-post').onsubmit=async event=>{
   event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
   try{await api('/posts',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});closeModal();toast('Posted to your profile and feed.');if(location.hash==='#dashboard')await dashboard();else await home()}
   catch(error){$('#form-error').textContent=error.message;button.disabled=false}
+ };
+}
+function openTweet(){
+ if(!user)return accountEntry();
+ if(user.role!=='creator'||user.status!=='approved')return toast('An active creator account is required.');
+ modal(`<div class="eyebrow">CREATOR TWEET</div><h2>Write a Tweet</h2><form id="new-tweet"><label for="tweet-text">Your message</label><textarea id="tweet-text" required maxlength="280" rows="5" placeholder="What’s happening?"></textarea><p class="tiny" id="tweet-count">0 / 280</p><p class="error" id="tweet-error" role="alert"></p><button class="btn" type="submit">Tweet</button></form>`);
+ $('#tweet-text').oninput=()=>$('#tweet-count').textContent=$('#tweet-text').value.length+' / 280';
+ $('#new-tweet').onsubmit=async event=>{
+  event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
+  try{await api('/posts',{method:'POST',body:JSON.stringify({platform:'Text',text:$('#tweet-text').value})});closeModal();toast('Tweet published.');if(location.hash==='#dashboard')await dashboard();else await home()}
+  catch(error){$('#tweet-error').textContent=error.message;button.disabled=false}
  };
 }
 
@@ -168,7 +177,7 @@ function verificationBadge(color){
  }).join(' ');
  return `<span class="verification-badge badge-${color}" role="img" aria-label="${labels[color]}" title="${labels[color]}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon fill="currentColor" points="${points}"/><path class="badge-check" d="m6.8 12 3.4 3.4 7-7" fill="none" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter"/></svg></span>`;
 }
-function verifiedLabel(color){return color?verificationBadge(color)+'<span class="verified-label">Verified</span>':''}
+function verifiedLabel(color){return verificationBadge(color)}
 
 function premiumMark(premium){
  if(!premium)return '';
