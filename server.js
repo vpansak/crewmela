@@ -15,6 +15,15 @@ async function createApp() {
     q = async (s, ...p) => await db.prepare(s).all(...p),
     one = async (s, ...p) => await db.prepare(s).get(...p),
     run = async (s, ...p) => await db.prepare(s).run(...p);
+  await db.transaction(async()=>{
+    if(db.dialect==='postgres')await db.exec('SELECT pg_advisory_xact_lock(18422,1)');
+    const marker=await db.prepare('SELECT value FROM platform_settings WHERE key=?').get('auth-security-epoch:v1');
+    if(!marker){
+      await db.prepare('DELETE FROM sessions').run();
+      await db.prepare("DELETE FROM platform_settings WHERE key LIKE ?").run('admin-session:%');
+      await db.prepare('INSERT INTO platform_settings(key,value) VALUES(?,?)').run('auth-security-epoch:v1','1');
+    }
+  });
   await require('./premium').assignRequestedPremium(db);
   const demo = process.env.DEMO_MODE !== 'false' && process.env.NODE_ENV !== 'production' && !process.env.VERCEL;
   if (demo && !(await one('SELECT id FROM users LIMIT 1'))) {
@@ -87,6 +96,7 @@ async function createApp() {
   };
   const notify = async (uid, message) => await run('INSERT INTO notifications(id,user_id,message) VALUES(?,?,?)', id(), uid, message);
   app.use('/api', (req, res, next) => {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['sec-fetch-site']==='cross-site')return res.sendStatus(403);
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin) {
       try {
         if (new URL(req.headers.origin).host !== req.headers.host) return res.status(403).json({
@@ -108,8 +118,9 @@ async function createApp() {
   require('./creator-links').installCreatorLinks(app, db, auth);
   const createSession = async (req, res, userId, options={}) => {
     await require('./account-access').approvePendingAccount(db, await one('SELECT id,status FROM users WHERE id=?', userId));
-    await require('./session-access').issueSession(db,req,res,userId,{...options,secure:process.env.NODE_ENV==='production'});
+    await require('./session-access').issueSession(db,req,res,userId,{...options,secure:!!process.env.VERCEL||process.env.NODE_ENV==='production'});
   };
+  const emailSecurity=require('./email-security').installEmailSecurity(app,db,auth,createSession);
   await require('./google-auth').installGoogleAuth(app, db, {
     createSession
   });
@@ -139,10 +150,13 @@ async function createApp() {
     windowMs: 900000,
     limit: 30
   }), async (req, res) => {
-    const u = await require('./managed-accounts').findCreatorLogin(db,req.body.identifier || req.body.email);
-    if (!u || typeof req.body.password !== 'string' || !u.password || !(await bcrypt.compare(req.body.password, u.password))) return res.status(400).json({
-      error: 'Email or password is incorrect.'
-    });
+    const identifier=typeof req.body.identifier==='string'?req.body.identifier:typeof req.body.email==='string'?req.body.email:'';
+    const password=req.body.password;
+    if(!await require('./email-security').limit(db,'password-ip:'+req.ip,60)||!await require('./email-security').limit(db,'password-id:'+identifier.trim().toLowerCase().slice(0,254),12))return res.status(429).json({error:'Too many attempts. Try again in 15 minutes.'});
+    if(!identifier||identifier.length>254||typeof password!=='string'||Buffer.byteLength(password,'utf8')>72)return res.status(400).json({error:'Login details are incorrect.'});
+    const u=await require('./managed-accounts').findCreatorLogin(db,identifier);
+    const matches=await bcrypt.compare(password,u?.password||await emailSecurity.dummy);
+    if(!u||!u.password||!matches)return res.status(400).json({error:'Login details are incorrect.'});
     if (['blocked', 'rejected'].includes(u.status)) return res.status(403).json({
       error: 'This account is not active.'
     });
@@ -162,12 +176,16 @@ async function createApp() {
       try { Object.assign(b, require('./creator-registration').creatorDetails(b)); }
       catch (error) { return res.status(400).json({error:error.message}); }
     }
+    b.email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
+    if(require('./admin-access').isAdminEmail(b.email))return res.status(400).json({error:'This email is reserved for administrative access.'});
+    if(typeof b.password!=='string'||Buffer.byteLength(b.password,'utf8')>72||(b.confirmPassword!==undefined&&b.password!==b.confirmPassword))return res.status(400).json({error:'Enter matching passwords of at least 10 characters and at most 72 UTF-8 bytes.'});
     if (!['creator', 'brand'].includes(b.role) || !b.name || !/^\S+@\S+\.\S+$/.test(b.email) || String(b.password).length < 10 || !b.terms) return res.status(400).json({
       error: 'Complete required fields, accept the terms, and use a password of at least 10 characters.'
     });
     if (await one('SELECT id FROM users WHERE email=?', b.email.toLowerCase())) return res.status(409).json({
       error: 'An account already exists with that email.'
     });
+    if(!await require('./email-security').limit(db,'register-ip:'+req.ip,15))return res.status(429).json({error:'Too many registration attempts. Try again later.'});
     const uid = id(), passwordHash=await bcrypt.hash(b.password,12);
     try { await db.transaction(async()=>{
       const manager=require('./influencer-management');
@@ -176,7 +194,7 @@ async function createApp() {
         if(await manager.usernameTaken(db,b.handle,uid))throw Error('Username already exists. Please try another username.');
         await manager.reserveInstagram(db,require('./instagram-profile').instagramProfile(b.instagramUrl).handle,uid);
       }
-      await run("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,?,?,'approved',?)", uid, b.name, b.email.toLowerCase(), passwordHash, b.role, JSON.stringify(Object.fromEntries(Object.entries(b).filter(([k]) => !['password','confirmPassword','terms','profilePhoto','photoUrl'].includes(k)))));
+      await run("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,?,?,'approved',?)", uid, b.name, b.email.toLowerCase(), passwordHash, b.role, JSON.stringify({...Object.fromEntries(Object.entries(b).filter(([k])=>['name','email','username','handle','instagramUrl','phone','whatsapp','country','state','countryName','stateName','city','dob','age','category','about','businessCategory','address'].includes(k))),authProvider:'password',emailVerified:false}));
       if (b.role === 'creator') await run('INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about,budget) VALUES(?,?,?,?,?,?,?,?,?,?)', uid, b.handle || b.name.toLowerCase().replace(/\W/g, ''), b.city || '', b.category || 'Lifestyle', Number(b.followers) || 0, Number(b.views) || 0, 0, Number(b.engagement) || 0, b.about || '', Number(b.budget) || 5000);
       if (b.role === 'brand') await run('INSERT INTO business_profiles VALUES(?,?,?,?)', uid, b.businessCategory || '', b.city || '', b.address || '');
     }) } catch(error){return res.status(409).json({error:error.code==='23505'?'An account already exists with that email or username.':error.message||'Account already exists.'})}
