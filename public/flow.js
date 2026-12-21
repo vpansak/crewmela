@@ -41,8 +41,21 @@ footer = function() { return bottom(); };
 
 function authScreen(signup = false, error = '') {
   authSignup=signup;
-  $('#app').innerHTML=`<main class="account-page"><section class="account-card"><span class="account-symbol">CM</span><h1>${signup?'Create your creator account':'Log in to CreoMela'}</h1><p>${signup?'Continue with Google, then complete your creator profile.':'Your creators, your stories, your community.'}</p><button class="btn google-button social-provider" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:8px 0;min-height:44px" id="google-continue"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.5-.1-3-.4-4.5H24v8.5h11a9.5 9.5 0 0 1-4.1 6.2v5.2h6.6c3.9-3.6 6.1-8.8 6.1-15.4z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.2c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.4A20.4 20.4 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.4a12.1 12.1 0 0 1 0-7.8v-5.4H5.8a20.1 20.1 0 0 0 0 18.6l6.8-5.4z"/><path fill="#EA4335" d="M24 11.2c3 0 5.6 1 7.7 3l5.8-5.8A19.6 19.6 0 0 0 24 3.2 20.4 20.4 0 0 0 5.8 14.2l6.8 5.4c1.6-4.8 6.1-8.4 11.4-8.4z"/></svg> Continue with Google</button>${signup?'':`<p class="auth-divider">or log in with username, Instagram ID or email and password</p><form id="creator-password-login"><label for="login-identifier">Username, Instagram ID or email</label><input id="login-identifier" name="identifier" required autocomplete="username" maxlength="254"><label for="login-password">Password</label><input id="login-password" name="password" type="password" required autocomplete="current-password" maxlength="72"><button class="btn" type="submit">Log in with password</button></form>`}<p class="error" id="form-error" role="alert">${esc(error)}</p><p class="auth-switch">${signup?'Already have an account?':'Don’t have an account?'} <button id="auth-switch">${signup?'Log in':'Create account'}</button></p></section></main>`;
+  $('#app').innerHTML=`<main class="account-page"><section class="account-card"><span class="account-symbol">CM</span><h1>${signup?'Create your creator account':'Log in to CreoMela'}</h1><p>${signup?'Create your creator account with Google or email.':'Your creators, your stories, your community.'}</p><button class="btn google-button social-provider" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:8px 0;min-height:44px" id="google-continue"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.5-.1-3-.4-4.5H24v8.5h11a9.5 9.5 0 0 1-4.1 6.2v5.2h6.6c3.9-3.6 6.1-8.8 6.1-15.4z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.2c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.4A20.4 20.4 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.4a12.1 12.1 0 0 1 0-7.8v-5.4H5.8a20.1 20.1 0 0 0 0 18.6l6.8-5.4z"/><path fill="#EA4335" d="M24 11.2c3 0 5.6 1 7.7 3l5.8-5.8A19.6 19.6 0 0 0 24 3.2 20.4 20.4 0 0 0 5.8 14.2l6.8 5.4c1.6-4.8 6.1-8.4 11.4-8.4z"/></svg> Continue with Google</button>${signup?'':`<p class="auth-divider">or log in with username, Instagram ID or email and password</p><form id="creator-password-login"><label for="login-identifier">Username, Instagram ID or email</label><input id="login-identifier" name="identifier" required autocomplete="username" maxlength="254"><label for="login-password">Password</label><input id="login-password" name="password" type="password" required autocomplete="current-password" maxlength="72"><button class="btn" type="submit">Log in with password</button></form><form id="email-login"><label for="email-login-address">Email sign-in link</label><input id="email-login-address" type="email" required autocomplete="email" maxlength="254"><button class="btn secondary" type="submit">Continue with email</button><button class="text-button" id="email-reset" type="button">Forgot password?</button><p class="tiny" id="email-login-status" role="status"></p></form>`}<p class="error" id="form-error" role="alert">${esc(error)}</p><p class="auth-switch">${signup?'Already have an account?':'Don’t have an account?'} <button id="auth-switch">${signup?'Log in':'Create account'}</button></p></section></main>`;
   $('#auth-switch').onclick=()=>authScreen(!signup);
+  if(signup){
+    $('#google-continue').insertAdjacentHTML('afterend','<button class="btn secondary" id="password-signup">Create with email and password</button>');
+    $('#password-signup').onclick=()=>{creatorSignupStep=0;registration={};regRole='creator';creatorSignup()};
+  }else{
+    const request=async purpose=>{
+      const email=$('#email-login-address');if(!email.reportValidity())return;
+      const status=$('#email-login-status');status.textContent='Sending…';
+      try{const result=await api('/email-auth/request',{method:'POST',body:JSON.stringify({email:email.value,purpose})});status.textContent=result.message}
+      catch(error){status.textContent=error.message}
+    };
+    $('#email-login').onsubmit=event=>{event.preventDefault();request('login')};
+    $('#email-reset').onclick=()=>request('reset');
+  }
   if(!signup) $('#creator-password-login').onsubmit=async event=>{
     event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
     try{await api('/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});await refreshSession();location.hash='dashboard';await dashboard()}
@@ -154,7 +167,7 @@ dashboard = async function() {
     const posts=user.role==='creator'?await api('/posts?creator='+encodeURIComponent(user.id)):[];
     const creatorLink=user.role==='creator'?await api('/creator-link').catch(()=>null):null;
     const handle=creatorLink?.handle || (details.instagramUrl?new URL(details.instagramUrl).pathname.split('/').filter(Boolean)[0]:user.name);
-    $('#app').innerHTML=header()+`<main class="social-feed own-profile"><div class="profile-title"><h1>${esc(handle)}</h1><button class="icon-button" aria-label="Settings" onclick="openSettings()">⚙</button></div><section class="profile-summary ${creatorLink?.premium?'premium-profile':''}"><button class="profile-photo-button" aria-label="Change profile photo" onclick="changeProfilePhoto()">${avatarMarkup(details.photoUrl,user.name)}<span class="photo-badge" aria-hidden="true">＋</span></button><div><h2>${esc(user.name)} ${verifiedLabel(creatorLink?.reviewBadge)} ${premiumLabel(creatorLink?.premium)}</h2><p>${user.role==='creator'?'Creator':'Brand'}${details.city?' · '+esc(details.city):''}</p><span>${user.role==='creator'?posts.length+(posts.length===1?' post':' posts'):esc(details.businessCategory||'')}</span></div></section><div class="profile-buttons"><button class="btn secondary" id="profile-edit">Edit profile</button>${user.role==='creator'?'<button class="btn" onclick="openPost()">＋ Post</button>':'<a class="btn" href="#explore">Browse creators</a>'}</div>${creatorLink?`<section class="bio-link-panel"><label for="creator-bio-link">Your bio link</label><div class="bio-link-row"><input id="creator-bio-link" readonly value="${esc(location.origin+creatorLink.path)}" aria-label="Your public creator link"><button class="btn secondary" id="copy-creator-link">Copy link</button><button class="btn secondary" id="share-creator-link">Share</button></div><p>Put this in your Instagram bio so brands can send you a requirement.</p></section>`:''}<div id="my-posts">${posts.length?posts.map(feedPost).join(''):user.role==='creator'?'<div class="empty"><b>Share your first post.</b>Add a video link to show your work.</div>':'<div class="empty"><b>Find your next creator.</b>Search by name, category or location.</div>'}</div></main>`+footer();
+    $('#app').innerHTML=header()+`<main class="social-feed own-profile"><div class="profile-title"><h1>${esc(handle)}</h1><button class="icon-button" aria-label="Settings" onclick="openSettings()">⚙</button></div><section class="profile-summary ${creatorLink?.premium?'premium-profile':''}"><button class="profile-photo-button" aria-label="Change profile photo" onclick="changeProfilePhoto()">${avatarMarkup(details.photoUrl,user.name)}<span class="photo-badge" aria-hidden="true">＋</span></button><div><h2>${esc(user.name)} ${verifiedLabel(creatorLink?.reviewBadge)} ${premiumLabel(creatorLink?.premium)}</h2><p>${user.role==='creator'?'Creator':'Brand'}${details.city?' · '+esc(details.city):''}</p><span>${user.role==='creator'?posts.length+(posts.length===1?' post':' posts'):esc(details.businessCategory||'')}</span></div></section><div class="profile-buttons"><button class="btn secondary" id="profile-edit">Edit profile</button>${user.role==='creator'?'<button class="btn" onclick="openPost()">＋ Post</button><button class="btn secondary" onclick="openTweet()">Tweet</button>':'<a class="btn" href="#explore">Browse creators</a>'}</div>${creatorLink?`<section class="bio-link-panel"><label for="creator-bio-link">Your bio link</label><div class="bio-link-row"><input id="creator-bio-link" readonly value="${esc(location.origin+creatorLink.path)}" aria-label="Your public creator link"><button class="btn secondary" id="copy-creator-link">Copy link</button><button class="btn secondary" id="share-creator-link">Share</button></div><p>Put this in your Instagram bio so brands can send you a requirement.</p></section>`:''}<div id="my-posts">${posts.length?posts.map(feedPost).join(''):user.role==='creator'?'<div class="empty"><b>Share your first post.</b>Add a video link to show your work.</div>':'<div class="empty"><b>Find your next creator.</b>Search by name, category or location.</div>'}</div></main>`+footer();
     $('#profile-edit').onclick=()=>beginSetup(true);
     if(creatorLink){$('#copy-creator-link').onclick=copyCreatorLink;$('#share-creator-link').onclick=shareCreatorLink;}
   }catch(error){toast(error.message)}
@@ -431,3 +444,36 @@ function openVerificationForm(show,status,button){
   }catch(error){err.textContent=error.message;submit.disabled=false}
  };
 }
+
+const routeBeforeEmailToken=route;
+route=async function(){
+ if(location.hash.startsWith('#email-token=')){
+  const raw=location.hash.slice(13),match=/^(login|reset|change)\.([A-Za-z0-9_-]{43})$/.exec(raw);
+  history.replaceState(null,'','/#email-verify');
+  if(!match){authScreen(false,'Invalid or expired email link.');return}
+  const [,purpose,token]=match;
+  $('#app').innerHTML=`<main class="account-page"><section class="account-card"><div class="eyebrow">ACCOUNT SECURITY</div><h1>${purpose==='reset'?'Reset password':purpose==='change'?'Verify email':'Confirm email sign-in'}</h1><p>Confirm to use this single-use link.</p><form id="email-confirm">${purpose==='reset'?'<label>New password</label><input name="password" type="password" minlength="12" required autocomplete="new-password"><label>Confirm password</label><input name="confirmPassword" type="password" minlength="12" required autocomplete="new-password">':''}<p class="error" id="email-confirm-error" role="alert"></p><button class="btn" type="submit">Confirm</button></form></section></main>`;
+  $('#email-confirm').onsubmit=async event=>{
+   event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
+   try{await api('/email-auth/consume',{method:'POST',body:JSON.stringify({purpose,token,...Object.fromEntries(new FormData(event.target))})});await refreshSession();history.replaceState(null,'','/#dashboard');await dashboard()}
+   catch(error){$('#email-confirm-error').textContent=error.message;button.disabled=false}
+  };
+  return;
+ }
+ return routeBeforeEmailToken();
+};
+
+const settingsBeforeEmailSecurity=openSettings;
+openSettings=function(){
+ settingsBeforeEmailSecurity();
+ const options=$('.settings-options');if(!options)return;
+ const button=document.createElement('button');button.className='btn secondary';button.textContent='Verify or change login email';options.prepend(button);
+ button.onclick=()=>{
+  modal(`<h2>Login email</h2><p>We’ll send a verification link to this address. Open it in the browser where you’re signed in.</p><form id="change-email-form"><label>Email</label><input name="email" type="email" required autocomplete="email" value="${esc(user?.email||'')}"><p class="error" id="change-email-status" role="status"></p><button class="btn" type="submit">Send verification link</button></form>`);
+  $('#change-email-form').onsubmit=async event=>{
+   event.preventDefault();const b=event.target.querySelector('button');b.disabled=true;
+   try{await api('/email-auth/change',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});$('#change-email-status').textContent='Check your email for the verification link.'}
+   catch(error){$('#change-email-status').textContent=error.message}finally{b.disabled=false}
+  };
+ };
+};
