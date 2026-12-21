@@ -132,6 +132,20 @@ async function renderAdminContent(){
   $('#report-export').onclick=()=>downloadAdminCsv([['Creator','Username','Total inquiries','Requested budget INR'],...rows.map(u=>[u.name,u.handle,u.count,u.totalBudget])],'creomela-creator-report.csv');
  }
 }
+const adminCreateDraftKey='creomela-admin-create-draft';
+function readAdminCreateDraft(){
+ try{const value=JSON.parse(sessionStorage.getItem(adminCreateDraftKey)||'null');return value&&value.adminId===adminUser?.id?value:null}catch{return null}
+}
+function saveAdminCreateDraft(form){
+ const fields=new FormData(form),values={};
+ for(const key of ['name','username','instagram','email','phone'])values[key]=String(fields.get(key)||'');
+ try{sessionStorage.setItem(adminCreateDraftKey,JSON.stringify({adminId:adminUser?.id,values}))}catch{}
+}
+function showCreateReauthentication(message){
+ const error=$('#create-profile-error'),button=$('#create-reauth');if(!error||!button)return;
+ error.textContent=message||'Your admin session has expired. Sign in again to create this ID.';
+ button.style.display='';
+}
 async function adminFailure(error){
  try{adminUser=(await api('/admin/session')).user}catch{adminUser=null}
  if(!adminUser || ['blocked','rejected'].includes(adminUser.status)){clearInterval(adminTimer);return adminLogin(adminUser?.status==='blocked'||adminUser?.status==='rejected'?'This admin account is not active.':'Admin not registered')}
@@ -154,6 +168,8 @@ async function adminRoute(){
  if(code){const messages={'not-registered':'Admin not registered','inactive-account':'This admin account is not active.','not-configured':'Google sign-in is temporarily unavailable.','cancelled':'Google sign-in was cancelled.'};history.replaceState(null,'','/admin');return adminLogin(messages[code]||'Google sign-in could not be completed. Please try again.')}
  try{adminUser=(await api('/admin/session')).user}catch{adminUser=null}
  if(!adminUser)return adminLogin();
+ if(readAdminCreateDraft()&&(!location.hash||location.hash==='#admin'))history.replaceState(null,'','/admin#admin/create');
+ else if(!readAdminCreateDraft()){try{sessionStorage.removeItem(adminCreateDraftKey)}catch{}}
  if(location.pathname!=='/admin')history.replaceState(null,'','/admin'+(location.hash.startsWith('#admin/')?location.hash:''));
  await adminWorkspace();
 }
@@ -191,13 +207,20 @@ function adminCreateProfile(){
  <label for="new-creator-phone">Mobile (optional)</label><input id="new-creator-phone" name="phone" type="tel" maxlength="25">
  <label for="new-creator-password">Password</label><span class="admin-password-field"><input id="new-creator-password" name="password" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
  <label for="new-creator-confirm">Confirm password</label><span class="admin-password-field"><input id="new-creator-confirm" name="confirmPassword" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
- <p class="error" id="create-profile-error" role="alert"></p><button class="btn" type="submit">Create ID</button></form><p id="create-profile-result" role="status"></p></section>`;
+ <p class="error" id="create-profile-error" role="alert"></p><button class="btn secondary" id="create-reauth" type="button" style="display:none">Sign in to admin again</button><button class="btn" type="submit">Create ID</button></form><p id="create-profile-result" role="status"></p></section>`;
+ const form=$('#admin-create-form'),draft=readAdminCreateDraft();
+ if(draft){for(const [key,value] of Object.entries(draft.values||{})){const field=form.elements.namedItem(key);if(field)field.value=value}try{sessionStorage.removeItem(adminCreateDraftKey)}catch{}}
+ $('#create-reauth').onclick=()=>{saveAdminCreateDraft(form);form.elements.password.value='';form.elements.confirmPassword.value='';location.assign('/api/auth/google?role=admin')};
+ api('/admin/session').then(result=>{if(!result.user&&form.isConnected)showCreateReauthentication()}).catch(()=>{});
  bindUsernameSuggestions($('#new-creator-username'));
  $('#admin-create-form').onsubmit=async event=>{event.preventDefault();const button=event.target.querySelector('[type=submit]');button.disabled=true;$('#create-profile-error').textContent='';$('#create-profile-result').textContent='';try{
-  const result=await api('/admin/creators',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
+  const response=await fetch('/api/admin/creators',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
+  const result=await response.json().catch(()=>({}));
+  if(response.status===401||response.status===403){showCreateReauthentication();return}
+  if(!response.ok)throw Error(result.error||'Could not create the ID.');
   event.target.reset();const output=$('#create-profile-result');output.textContent='Created @'+result.username+' · Bio link ';
   const link=document.createElement('a');link.href=result.bioPath;link.textContent=location.origin+result.bioPath;link.target='_blank';link.rel='noopener';output.append(link);
-  adminData=await api('/admin/data');
+  try{adminData=await api('/admin/data')}catch{}
  }catch(error){$('#create-profile-error').textContent=error.message}finally{button.disabled=false}};
 }
 
