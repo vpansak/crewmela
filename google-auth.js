@@ -39,22 +39,24 @@ async function installGoogleAuth(app, db, {
     google: !!config(),
     instagram: process.env.INSTAGRAM_UNIFIED_VISIBLE === 'true' && !!require('./instagram-auth').instagramConfig()
   }));
-  app.get('/api/auth/google', async (req, res) => {
+  const startGoogle=async (req,res,expectedEmail=null)=>{
     const settings = config();
-    if (!settings) return res.redirect(req.query.role==='admin'?'/admin#admin-error=not-configured':'/#auth-error=not-configured');
-    const role = req.query.role;
+    if (!settings) return expectedEmail?res.status(503).json({error:'Google sign-in is unavailable.'}):res.redirect(req.query.role==='admin'?'/admin#admin-error=not-configured':'/#auth-error=not-configured');
+    const role = expectedEmail?'creator':req.query.role;
     if (!['creator', 'brand', 'admin'].includes(role)) return res.status(400).json({
       error: 'Choose creator or brand.'
     });
     if(role==='brand' && ['login','signup'].includes(req.query.intent))return res.status(400).json({error:'Businesses can send requirements without an account.'});
     if (role!=='admin' && req.user && ['blocked', 'rejected'].includes(req.user.status)) return res.sendStatus(403);
-    const intent=role==='admin'?'':(['login','signup'].includes(req.query.intent)?req.query.intent:'');
+    const intent=expectedEmail?'login':role==='admin'?'':(['login','signup'].includes(req.query.intent)?req.query.intent:'');
     const state = crypto.randomBytes(32).toString('base64url');
     const browser = crypto.randomBytes(32).toString('base64url');
     const verifier = crypto.randomBytes(48).toString('base64url');
     const nonce = crypto.randomBytes(32).toString('base64url');
+    await db.prepare('DELETE FROM platform_settings WHERE key IN (SELECT \'google-hint:\' || state_hash FROM oauth_states WHERE expires < ?)').run(Date.now());
     await db.prepare('DELETE FROM oauth_states WHERE expires < ?').run(Date.now());
     await db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?,?,?,?)').run(hash(state), hash(browser), verifier, nonce, intent?intent+':'+role:role, role==='admin'||intent?null:req.user?.id || null, Date.now() + 600000);
+    if(expectedEmail)await db.prepare('INSERT INTO platform_settings(key,value) VALUES(?,?)').run('google-hint:'+hash(state),hash(expectedEmail));
     res.cookie(role==='admin'?'google_admin_oauth':'google_oauth', browser, {
       httpOnly: true,
       secure: settings.redirectUri.startsWith('https:'),
@@ -63,14 +65,24 @@ async function installGoogleAuth(app, db, {
       maxAge: 600000
     });
     const client = new OAuthClient(settings.clientId, settings.clientSecret, settings.redirectUri);
-    res.redirect(client.generateAuthUrl({
+    const url=client.generateAuthUrl({
       scope: ['openid', 'email', 'profile'],
       state,
       nonce,
       code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
-      prompt: 'select_account'
-    }));
+      prompt: 'select_account',
+      ...(expectedEmail?{login_hint:expectedEmail}:{})
+    });
+    return expectedEmail?res.json({url}):res.redirect(url);
+  };
+  app.get('/api/auth/google',(req,res)=>startGoogle(req,res));
+  app.post('/api/auth/google/email-start',async(req,res)=>{
+    const email=typeof req.body.email==='string'?req.body.email.trim().toLowerCase():'';
+    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({error:'Enter a valid email.'});
+    const {limit}=require('./email-security');
+    if(!await limit(db,'google-hint-ip:'+req.ip,30)||!await limit(db,'google-hint-email:'+email,10))return res.status(429).json({error:'Too many attempts. Try again later.'});
+    return startGoogle(req,res,email);
   });
   app.get('/api/auth/google/callback', async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -84,6 +96,8 @@ async function installGoogleAuth(app, db, {
     res.clearCookie(cookieName,{path:'/api/auth/google'});
     if (!state || !browser || state.browser_hash !== hash(browser) || state.expires < Date.now()) return fail('invalid-state');
     await db.prepare('DELETE FROM oauth_states WHERE state_hash=?').run(state.state_hash);
+    const hint=await db.prepare('SELECT value FROM platform_settings WHERE key=?').get('google-hint:'+state.state_hash);
+    if(hint)await db.prepare('DELETE FROM platform_settings WHERE key=?').run('google-hint:'+state.state_hash);
     if (req.query.error) return fail('cancelled');
     if (typeof req.query.code !== 'string') return fail('invalid-response');
     try {
@@ -102,6 +116,7 @@ async function installGoogleAuth(app, db, {
       const identity = ticket.getPayload();
       if (!identity?.sub || !identity.email || identity.email_verified !== true || identity.nonce !== state.nonce) return fail('invalid-response');
       const email = identity.email.toLowerCase();
+      if(hint&&(hash(email)!==hint.value||!authoritative(identity)))return fail('email-mismatch');
       const linked = await db.prepare("SELECT u.* FROM oauth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider='google' AND i.subject=?").get(identity.sub);
       const parts=state.role.split(':'),intent=parts.length===2?parts[0]:'',accountRole=parts.at(-1);
       if(adminFlow) {
@@ -133,6 +148,7 @@ async function installGoogleAuth(app, db, {
         return res.redirect('/admin');
       }
       const existing=linked||await db.prepare('SELECT * FROM users WHERE lower(email)=?').get(email);
+      if(hint&&!existing)return fail('not-registered');
       if(existing?.role==='admin'||adminEmailAllowed(email))return fail('account-exists');
       if(existing&&['blocked','rejected'].includes(existing.status))return fail('inactive-account');
       if(intent==='signup'&&existing)return fail(existing.role==='creator'?'registered-creator':'registered-business');
