@@ -275,6 +275,11 @@ route = async function() {
         modal(`<h2>Account already created</h2><p>${business?'You are already registered as a business. Businesses can send requirements without an account.':'You are already registered as a creator. Log in with Google to open your existing profile.'}</p><button class="btn" id="registered-account-action">${business?'Send a requirement':'Log in'}</button>`);
         $('#registered-account-action').onclick=()=>{closeModal();if(business){location.hash='categories';categoryPage()}else authScreen(false)};return;
       }
+      if(code==='admin-account'){
+        authScreen(false,'This Google account is reserved for admin access.');
+        $('#form-error').insertAdjacentHTML('afterend','<p><a class="btn" href="/admin">Open admin portal</a></p>');
+        return;
+      }
       const messages={'email-mismatch':'Choose the Google account matching your registered email. If your email uses another provider, use your password.','not-registered':'No matching ID found. Ask your admin to check the registered email.','instagram-not-configured':'Instagram login is not configured yet.','instagram-existing':'This username already has an account. Log in with your existing password and connect Instagram in Settings.','instagram-conflict':'Instagram could not be linked to this account.','instagram-cancelled':'Instagram login was cancelled.','instagram-failed':'Instagram login failed. Please try again.','account-exists':'Your account already exists. Continue with Google to log in.','inactive-account':'This account is not active.','cancelled':'Google sign-in was cancelled.','not-configured':'Google sign-in is temporarily unavailable.'};
       return authScreen(false,messages[code]||'Google sign-in could not be completed. Please try again.');
     }
