@@ -165,14 +165,18 @@ async function createApp() {
     if (await one('SELECT id FROM users WHERE email=?', b.email.toLowerCase())) return res.status(409).json({
       error: 'An account already exists with that email.'
     });
-    if (b.role === 'creator' && await require('./influencer-management').instagramOwner(db,String(b.handle||'').toLowerCase())) return res.status(409).json({error:'That username is already registered. Choose another username.'});
-    if (b.role === 'creator' && (await one('SELECT id FROM creator_profiles WHERE lower(handle)=lower(?)', b.handle || ''))) return res.status(409).json({
-      error: 'That username is already registered. Choose another username.'
-    });
-    const uid = id();
-    await run("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,?,?,'approved',?)", uid, b.name, b.email.toLowerCase(), await bcrypt.hash(b.password, 12), b.role, JSON.stringify(Object.fromEntries(Object.entries(b).filter(([k]) => !['password', 'confirmPassword', 'terms', 'profilePhoto', 'photoUrl'].includes(k)))));
-    if (b.role === 'creator') await run('INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about,budget) VALUES(?,?,?,?,?,?,?,?,?,?)', uid, b.handle || b.name.toLowerCase().replace(/\W/g, ''), b.city || '', b.category || 'Lifestyle', Number(b.followers) || 0, Number(b.views) || 0, 0, Number(b.engagement) || 0, b.about || '', Number(b.budget) || 5000);
-    if (b.role === 'brand') await run('INSERT INTO business_profiles VALUES(?,?,?,?)', uid, b.businessCategory || '', b.city || '', b.address || '');
+    const uid = id(), passwordHash=await bcrypt.hash(b.password,12);
+    try { await db.transaction(async()=>{
+      const manager=require('./influencer-management');
+      if(b.role==='creator'){
+        await manager.lockNames(db);
+        if(await manager.usernameTaken(db,b.handle,uid))throw Error('Username already exists. Please try another username.');
+        await manager.reserveInstagram(db,require('./instagram-profile').instagramProfile(b.instagramUrl).handle,uid);
+      }
+      await run("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,?,?,'approved',?)", uid, b.name, b.email.toLowerCase(), passwordHash, b.role, JSON.stringify(Object.fromEntries(Object.entries(b).filter(([k]) => !['password','confirmPassword','terms','profilePhoto','photoUrl'].includes(k)))));
+      if (b.role === 'creator') await run('INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about,budget) VALUES(?,?,?,?,?,?,?,?,?,?)', uid, b.handle || b.name.toLowerCase().replace(/\W/g, ''), b.city || '', b.category || 'Lifestyle', Number(b.followers) || 0, Number(b.views) || 0, 0, Number(b.engagement) || 0, b.about || '', Number(b.budget) || 5000);
+      if (b.role === 'brand') await run('INSERT INTO business_profiles VALUES(?,?,?,?)', uid, b.businessCategory || '', b.city || '', b.address || '');
+    }) } catch(error){return res.status(409).json({error:error.code==='23505'?'An account already exists with that email or username.':error.message||'Account already exists.'})}
     if (b.role === 'creator') for (const key of ['reels', 'youtube', 'portfolio', 'intro']) {
       if (b[key] && /^https:\/\//.test(b[key])) await run('INSERT INTO portfolio_items VALUES(?,?,?,?)', id(), uid, b[key], key);
     }
