@@ -23,9 +23,10 @@ register = async function(role) {
 async function creatorSignup() {
   const states = registration.country ? await api('/locations?country='+encodeURIComponent(registration.country)) : [];
   const fields = creatorSignupStep === 0
-    ? field('name','Full name','text',true)+field('instagramUrl','Instagram profile URL','url',true)+field('whatsapp','WhatsApp number','tel',true)+field('phone','Phone number','tel',true)+field('email','Email ID','email',true)+locationSelect('country','Country',countries)+locationSelect('state','State / region',states,states.length>0)+field('city','City — type your city','text',true)+field('dob','Date of birth','date',true)
+    ? field('name','Full name','text',true)+`<div><label for="signup-username">CreoMela username (optional)</label><input id="signup-username" name="username" maxlength="30" autocomplete="username" value="${esc(registration.username||'')}" placeholder="Defaults to Instagram username"></div>`+field('instagramUrl','Instagram profile URL','url',true)+field('whatsapp','WhatsApp number','tel',true)+field('phone','Phone number','tel',true)+field('email','Email ID','email',true)+locationSelect('country','Country',countries)+locationSelect('state','State / region',states,states.length>0)+field('city','City — type your city','text',true)+field('dob','Date of birth','date',true)
     : field('password','Password (at least 10 characters)','password',true)+field('confirmPassword','Confirm password','password',true);
   modal(`<div class="eyebrow">CREATE ID AS CREATOR · ${creatorSignupStep+1} / 2</div><h2>${creatorSignupStep?'Secure your account':'Join CreoMela'}</h2><form id="creator-signup"><div class="signup-fields">${fields}</div>${creatorSignupStep?'<label class="check"><input type="checkbox" name="terms" required> I accept the terms and privacy policy.</label><p class="tiny">Continue saves your account and opens WhatsApp to the CreoMela admin with your application and the details you entered, including date of birth. Your password is never included. Review the message and press Send in WhatsApp. Your account is active immediately.</p>':''}<p class="error" id="form-error" role="alert"></p><div class="form-bottom">${creatorSignupStep?'<button type="button" class="btn secondary" id="signup-back">Back</button>':''}<button class="btn" type="submit">Continue</button></div></form>`,true);
+  bindUsernameSuggestions($('#signup-username'));
   if ($('#f-dob')) $('#f-dob').max = new Date().toISOString().slice(0,10);
   if ($('#f-country')) $('#f-country').onchange = async () => {
     Object.assign(registration,Object.fromEntries(new FormData($('#creator-signup'))));
@@ -36,7 +37,13 @@ async function creatorSignup() {
   $('#creator-signup').onsubmit=async event=>{
     event.preventDefault();
     Object.assign(registration,Object.fromEntries(new FormData(event.target)));
-    if (!creatorSignupStep) { creatorSignupStep=1; return creatorSignup(); }
+    if (!creatorSignupStep) {
+      const input=$('#signup-username');
+      if(input?.value.trim()){
+       try{const result=await api('/username-availability?username='+encodeURIComponent(input.value.trim()));if(!result.valid||!result.available){input.dispatchEvent(new Event('input'));$('#form-error').textContent=result.valid?'Username already exists. Please try another username.':'Enter a valid username.';input.focus();return}}catch(error){$('#form-error').textContent=error.message;return}
+      }
+      creatorSignupStep=1;return creatorSignup()
+    }
     if (registration.password !== registration.confirmPassword) { $('#form-error').textContent='Passwords do not match.'; return; }
     const button=event.target.querySelector('[type=submit]');
     button.disabled=true;
@@ -48,7 +55,7 @@ async function creatorSignup() {
       location.hash='dashboard';
       await dashboard();
 
-    } catch(error) { if($('#form-error')) $('#form-error').textContent=error.message;button.disabled=false; }
+    } catch(error) { if(/username already exists/i.test(error.message)){creatorSignupStep=0;await creatorSignup();if($('#form-error'))$('#form-error').textContent=error.message;}else{if($('#form-error')) $('#form-error').textContent=error.message;button.disabled=false;} }
   };
 }
 
@@ -64,7 +71,7 @@ function postInquiryMailto(post){
  return 'mailto:infoo.alok@gmail.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
 }
 function feedPost(post) {
-  return `<article class="social-post" data-platform="${esc(post.type)}">${post.type==='Direct video'?`<video class="post-video native-video" src="${esc(post.embed)}" playsinline preload="metadata" loop onloadedmetadata="prepareFeedVideo(this)" onpause="this.setAttribute('aria-label','Play video')" tabindex="0" role="button" aria-label="Play video" onclick="toggleFeedVideo(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFeedVideo(this)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></video><p class="video-error" hidden>This video could not be played. Use a public MP4 or WebM video link.</p>`:`<iframe class="post-video" src="${esc(post.embed)}" title="${esc(post.name)} — ${esc(post.type)} video" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}<div class="post-actions"><button class="post-profile-link" onclick="profile('${esc(post.creator_id)}')" aria-label="View creator profile">${esc(post.handle)}</button>${verificationBadge(post.reviewBadge)}<div class="post-action-buttons"><a class="text-button post-email" href="${esc(postInquiryMailto(post))}" aria-label="Email about this post">Email</a><button class="btn" onclick="collaborate('${esc(post.creator_id)}')">Connect</button></div></div></article>`;
+  return `<article class="social-post" data-platform="${esc(post.type)}">${post.type==='Direct video'?`<video class="post-video native-video" src="${esc(post.embed)}" playsinline preload="metadata" loop onloadedmetadata="prepareFeedVideo(this)" onpause="this.setAttribute('aria-label','Play video')" tabindex="0" role="button" aria-label="Play video" onclick="toggleFeedVideo(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFeedVideo(this)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></video><p class="video-error" hidden>This video could not be played. Use a public MP4 or WebM video link.</p>`:`<iframe class="post-video" src="${esc(post.embed)}" title="${esc(post.name)} — ${esc(post.type)} video" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}<div class="post-actions"><button class="post-profile-link" onclick="profile('${esc(post.creator_id)}')" aria-label="View creator profile">${esc(post.handle)}</button>${verificationBadge(post.reviewBadge)}${premiumMark(post.premium)}<div class="post-action-buttons"><a class="text-button post-email" href="${esc(postInquiryMailto(post))}" aria-label="Email about this post">Email</a><button class="btn" onclick="collaborate('${esc(post.creator_id)}')">Connect</button></div></div></article>`;
 }
 
 home = async function() {
@@ -146,6 +153,17 @@ profile = async function(id) {
 
 function verificationBadge(color){
  if(!['blue','yellow','red','green'].includes(color))return '';
- const labels={blue:'Reviewed profile',yellow:'Major creator',red:'CreoMela creator',green:'CreoMela team'};
- return `<span class="verification-badge badge-${color}" role="img" aria-label="${labels[color]}" title="${labels[color]}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3.2 3.2L15 6.8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+ const labels={blue:'Verified profile',yellow:'Verified major creator',red:'Verified CreoMela creator',green:'Verified CreoMela team'};
+ const points=Array.from({length:24},(_,i)=>{
+  const a=-Math.PI/2+i*Math.PI/12,r=i%2?9.1:11.7;
+  return (12+Math.cos(a)*r).toFixed(2)+','+(12+Math.sin(a)*r).toFixed(2);
+ }).join(' ');
+ return `<span class="verification-badge badge-${color}" role="img" aria-label="${labels[color]}" title="${labels[color]}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon fill="currentColor" points="${points}"/><path class="badge-check" d="m6.8 12 3.4 3.4 7-7" fill="none" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter"/></svg></span>`;
 }
+function verifiedLabel(color){return color?verificationBadge(color)+'<span class="verified-label">Verified</span>':''}
+
+function premiumMark(premium){
+ if(!premium)return '';
+ return `<span class="premium-mark" role="img" aria-label="Premium creator" title="Premium creator"><svg viewBox="0 0 32 28" aria-hidden="true"><path d="m3 8 6 5 7-10 7 10 6-5-3 14H6Z" fill="#f6bf29" stroke="#94620b" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 22h20l-1 3H7Z" fill="#eaa717" stroke="#94620b" stroke-width="1.3"/><g fill="#ffcf40" stroke="#94620b" stroke-width="1.2"><circle cx="3" cy="7" r="2"/><circle cx="16" cy="3" r="2"/><circle cx="29" cy="7" r="2"/></g></svg></span>`;
+}
+function premiumLabel(premium){return premium?premiumMark(true)+'<span class="premium-label">Premium</span>':''}

@@ -15,7 +15,7 @@ function filteredInquiries(){return adminData.inquiries.filter(i=>{
  return (!adminFilters.status||i.status===adminFilters.status)&&(!adminFilters.from||day>=adminFilters.from)&&(!adminFilters.to||day<=adminFilters.to)&&(!q||[i.id,i.creatorName,i.creatorHandle,i.companyName,i.email,i.phone,i.whatsapp,i.requirements].join(' ').toLowerCase().includes(q));
 })}
 function inquiryTable(rows){return rows.length?`<div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>Inquiry / received</th><th>Creator</th><th>Brand / contact</th><th>Requirement</th><th>Budget</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(i=>`<tr><td><b>${esc(i.id)}</b><small>${esc(adminDate(i.createdAt))}</small></td><td>${esc(i.creatorName)}${i.creatorHandle?`<small>@${esc(i.creatorHandle)}</small>`:''}</td><td>${esc(i.companyName)}<small>${esc(i.email)}</small></td><td><span class="admin-brief">${esc(i.requirements)}</span><small>${esc(i.source)}</small></td><td>${money(i.budget)}</td><td><span class="admin-status ${i.status==='NEW REQUEST'?'is-new':''}">${esc(adminLabels[i.status]||i.status)}</span></td><td><button class="text-button" data-inquiry="${esc(i.id)}">View →</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>No inquiries found</b>New requirements will appear here.</div>'}
-function usersTable(rows){return rows.length?`<div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>User</th><th>Role</th><th>Contact</th><th>Inquiries</th><th>Last inquiry</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(u=>`<tr><td><b>${esc(u.name)}</b>${u.handle?`<small>@${esc(u.handle)}</small>`:''}</td><td>${esc(u.role)}</td><td>${esc(u.profile.contactEmail||u.email)}<small>${esc(u.profile.phone||'')}</small></td><td><span class="admin-count">${u.totalInquiries}</span><small>${u.role==='creator'?'Received':'Sent from account'}</small></td><td>${esc(adminDate(u.lastInquiry))}</td><td>${esc(u.status)}${u.activeSession?'<small>Active session</small>':''}</td><td><button class="text-button" data-user="${esc(u.id)}">View details</button>${u.role==='creator'?`<button class="text-button" data-verify="${esc(u.id)}">Verify</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>No users found</b>Try another search.</div>'}
+function usersTable(rows){return rows.length?`<div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>User</th><th>Role</th><th>Contact</th><th>Inquiries</th><th>Last inquiry</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(u=>`<tr><td><b>${esc(u.name)}</b> ${verifiedLabel(u.reviewBadge)} ${premiumLabel(u.premium)}${u.handle?`<small>@${esc(u.handle)}</small>`:''}</td><td>${esc(u.role)}</td><td>${esc(u.profile.contactEmail||u.email)}<small>${esc(u.profile.phone||'')}</small></td><td><span class="admin-count">${u.totalInquiries}</span><small>${u.role==='creator'?'Received':'Sent from account'}</small></td><td>${esc(adminDate(u.lastInquiry))}</td><td>${esc(u.status)}${u.activeSession?'<small>Active session</small>':''}</td><td><button class="text-button" data-user="${esc(u.id)}">View details</button>${u.role==='creator'?`<button class="text-button" data-verify="${esc(u.id)}">Verify</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>No users found</b>Try another search.</div>'}
 function wireAdminTables(){document.querySelectorAll('[data-verify]').forEach(b=>b.onclick=()=>{verificationFocus=b.dataset.verify;location.hash='admin/verification'});document.querySelectorAll('[data-inquiry]').forEach(b=>b.onclick=()=>adminInquiryDetail(b.dataset.inquiry));document.querySelectorAll('[data-user]').forEach(b=>b.onclick=()=>adminUserDetail(b.dataset.user))}
 function adminInquiryDetail(id){
  const i=adminData.inquiries.find(i=>i.id===id);if(!i)return;
@@ -27,11 +27,16 @@ function adminUserDetail(id){
  const labels={contactEmail:'Contact email',phone:'Calling number',whatsapp:'WhatsApp number',countryName:'Country',stateName:'State',city:'City',age:'Age',dob:'Date of birth',instagramUrl:'Instagram',instagramFollowers:'Instagram followers',youtubeUrl:'YouTube',youtubeSubscribers:'Subscribers',facebookUrl:'Facebook',facebookFollowers:'Facebook followers',website:'Website',businessCategory:'Brand category',about:'About'};
  const inquiries=adminData.inquiries.filter(i=>u.role==='creator'?i.creatorId===u.id:i.brandId===u.id);
  const path='/'+encodeURIComponent(u.handle||'');
- modal(`<div class="eyebrow">USER DETAILS</div><h2>${esc(u.name)}</h2><dl class="admin-details">${[['Email',u.email||'Not added'],['Role',u.role],['Status',u.status],['Username',u.handle],['Received inquiries',u.receivedInquiries],['Sent from account',u.submittedInquiries],...Object.entries(u.profile).map(([k,v])=>[labels[k]||k,v])].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v??'—')}</dd>`).join('')}</dl>
- ${u.role==='creator'?`<section class="admin-panel"><h3>Influencer management</h3><p>Bio link <a href="${esc(path)}" target="_blank" rel="noopener">${esc(location.origin+path)}</a></p><button class="btn secondary" id="admin-edit-creator">Edit profile</button>
+ modal(`<div class="eyebrow">USER DETAILS</div><h2>${esc(u.name)} ${verifiedLabel(u.reviewBadge)}</h2><dl class="admin-details">${[['Email',u.email||'Not added'],['Role',u.role],['Status',u.status],['Username',u.handle],['Received inquiries',u.receivedInquiries],['Sent from account',u.submittedInquiries],...Object.entries(u.profile).map(([k,v])=>[labels[k]||k,v])].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v??'—')}</dd>`).join('')}</dl>
+ ${u.role==='creator'?`<section class="admin-panel"><h3>Influencer management</h3><p>Bio link <a href="${esc(path)}" target="_blank" rel="noopener">${esc(location.origin+path)}</a></p><button class="btn secondary" id="admin-edit-creator">Edit profile</button> <button class="btn secondary" id="admin-premium">${u.premium?'Remove Premium':'Enable Premium'}</button>
  <form id="admin-photo-form" class="managed-form"><label>Profile photo (up to 3 MB)</label><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required><button class="btn secondary" type="submit">Update photo</button></form><h3>Posts</h3><button class="btn" id="admin-add-post">Add post</button><div id="admin-post-form-wrap" hidden></div><div id="admin-post-list" data-creator="${esc(id)}">Loading posts…</div><p class="error" id="admin-post-error" role="alert"></p></section>`:''}
  <h3>All inquiries (${inquiries.length})</h3>${inquiryTable(inquiries)}`,true);wireAdminTables();
  if(u.role==='creator'){
+  $('#admin-premium').onclick=async event=>{
+   const button=event.currentTarget;button.disabled=true;
+   try{await api('/admin/creators/'+encodeURIComponent(id)+'/premium',{method:'PATCH',body:JSON.stringify({premium:!u.premium})});adminData=await api('/admin/data');adminUserDetail(id);toast('Premium status updated.')}
+   catch(error){toast(error.message);button.disabled=false}
+  };
   $('#admin-edit-creator').onclick=()=>adminEditCreator(u);
   $('#admin-photo-form').onsubmit=async event=>{
    event.preventDefault();const form=event.target;try{
@@ -47,6 +52,7 @@ function adminUserDetail(id){
 function adminEditCreator(u){
  modal(`<div class="eyebrow">INFLUENCER PROFILE</div><h2>Edit profile</h2><form id="admin-edit-form" class="managed-form">
  <label>Name</label><input name="name" required maxlength="120" value="${esc(u.name)}">
+ <label>CreoMela username</label><input name="username" required maxlength="30" value="${esc(u.handle||'')}" autocomplete="off">
  <label>Instagram ID or profile link</label><input name="instagram" required value="${esc(u.profile.instagramUrl||u.handle)}">
  <label>Email (optional)</label><input name="email" type="email" value="${esc(u.email||'')}">
  <label>Mobile (optional)</label><input name="phone" type="tel" value="${esc(u.profile.phone||'')}">
@@ -58,7 +64,8 @@ function adminEditCreator(u){
  <label>Confirm new password</label><span class="admin-password-field"><input name="confirmPassword" type="password" minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
  <p class="tiny">Changing the email disconnects the previous Google login and signs the creator out.</p>
  <p class="error" id="managed-edit-error" role="alert"></p><button class="btn" type="submit">Save changes</button></form>`,true);
- $('#admin-edit-form').onsubmit=async event=>{event.preventDefault();const b=event.target.querySelector('button');b.disabled=true;try{
+ bindUsernameSuggestions($('#admin-edit-form [name=username]'),u.handle);
+ $('#admin-edit-form').onsubmit=async event=>{event.preventDefault();const b=event.target.querySelector('[type=submit]');b.disabled=true;try{
   await api('/admin/creators/'+encodeURIComponent(u.id),{method:'PATCH',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
   adminData=await api('/admin/data');adminUserDetail(u.id);toast('Profile updated.');
  }catch(error){$('#managed-edit-error').textContent=error.message;b.disabled=false}};
@@ -176,13 +183,15 @@ function renderAdminLeads(){
 function adminCreateProfile(){
  $('#admin-content').innerHTML=`<section class="admin-panel settings-panel"><h2>Create influencer</h2><p>Create an influencer ID and share their login details securely.</p>
  <form id="admin-create-form"><label for="new-creator-name">Influencer name</label><input id="new-creator-name" name="name" required maxlength="120" autocomplete="off">
+ <label for="new-creator-username">CreoMela username</label><input id="new-creator-username" name="username" required maxlength="30" autocomplete="off" placeholder="creator_name">
  <label for="new-creator-instagram">Instagram ID</label><input id="new-creator-instagram" name="instagram" required maxlength="300" placeholder="@creator">
  <label for="new-creator-email">Email (optional)</label><input id="new-creator-email" name="email" type="email" maxlength="254" autocomplete="off">
  <label for="new-creator-phone">Mobile (optional)</label><input id="new-creator-phone" name="phone" type="tel" maxlength="25">
  <label for="new-creator-password">Password</label><span class="admin-password-field"><input id="new-creator-password" name="password" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
  <label for="new-creator-confirm">Confirm password</label><span class="admin-password-field"><input id="new-creator-confirm" name="confirmPassword" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
  <p class="error" id="create-profile-error" role="alert"></p><button class="btn" type="submit">Create ID</button></form><p id="create-profile-result" role="status"></p></section>`;
- $('#admin-create-form').onsubmit=async event=>{event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;$('#create-profile-error').textContent='';$('#create-profile-result').textContent='';try{
+ bindUsernameSuggestions($('#new-creator-username'));
+ $('#admin-create-form').onsubmit=async event=>{event.preventDefault();const button=event.target.querySelector('[type=submit]');button.disabled=true;$('#create-profile-error').textContent='';$('#create-profile-result').textContent='';try{
   const result=await api('/admin/creators',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
   event.target.reset();const output=$('#create-profile-result');output.textContent='Created @'+result.username+' · Bio link ';
   const link=document.createElement('a');link.href=result.bioPath;link.textContent=location.origin+result.bioPath;link.target='_blank';link.rel='noopener';output.append(link);
@@ -258,7 +267,7 @@ async function adminVerification(){
     const badge=content.querySelector('[data-badge="'+i+'"]').value;
     const result=await api('/admin/verification/'+encodeURIComponent(rows[i].id),{method:'PATCH',body:JSON.stringify({status,badge})});
     if(result.status!==status)throw Error('The review was not saved. Please refresh.');
-    await adminVerification();toast(status==='approved'?'Verification approved.':'Request rejected.');
+    adminData=await api('/admin/data');await adminVerification();toast(status==='approved'?'Verification approved.':'Request rejected.');
    }catch(e){error.textContent=e.message;buttons.forEach(b=>b.disabled=false)}
   };
   content.querySelectorAll('[data-review-approve]').forEach(b=>b.onclick=()=>decide(Number(b.dataset.reviewApprove),'approved'));

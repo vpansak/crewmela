@@ -180,3 +180,25 @@ h1,h2,h3,h4,.wordmark{color:#29233f}
  .home-feed .post-actions{padding:10px 12px;min-height:54px}
  .home-feed .post-action-buttons .btn{padding:8px 14px}
 }
+
+.username-feedback{font-size:13px;color:#625778;margin:4px 0 10px}
+.username-feedback:empty{display:none}
+.username-feedback p{margin:5px 0}
+.username-suggestion{display:inline-block;margin:3px 6px 3px 0;padding:6px 10px;border:1px solid #d9caef;border-radius:20px;background:#f5f0ff;color:#57369d;font-weight:600}
+.username-suggestion:hover{background:#e8dcff}
+
+.verification-badge{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;vertical-align:-3px;background:transparent;border-radius:0;flex:none}
+.verification-badge svg{width:100%;height:100%;display:block}
+.verification-badge .badge-check{stroke:#fff}
+.verification-badge.badge-blue{color:#389afa;background:transparent}
+.verification-badge.badge-yellow{color:#e8b716;background:transparent}
+.verification-badge.badge-red{color:#e23d50;background:transparent}
+.verification-badge.badge-green{color:#15965d;background:transparent}
+.verification-badge.badge-yellow .badge-check{stroke:#382900}
+.verified-label{font-size:11px;font-weight:700;color:var(--muted);margin-left:4px;white-space:nowrap}
+
+.premium-mark{display:inline-flex;width:23px;height:21px;vertical-align:middle;align-items:center;justify-content:center;filter:drop-shadow(0 2px 3px #ad78092b)}
+.premium-mark svg{width:100%;height:100%}
+.premium-label{display:inline-flex;align-items:center;font-size:11px;font-weight:800;letter-spacing:.04em;color:#805600;background:#fff0b7;border:1px solid #e9c765;border-radius:20px;padding:3px 8px;vertical-align:middle;margin-left:3px}
+.profile-summary.premium-profile{background:radial-gradient(ellipse at 95% 0,#ffe39c,transparent 65%),linear-gradient(120deg,#fff9e8,#fff);border:1px solid #e7c36b;border-radius:22px;box-shadow:0 10px 30px #a7741820;padding:24px}
+.premium-profile .profile-photo,.premium-profile .profile-initial{border-color:#d5a529;box-shadow:0 0 0 4px #ffe7a6}

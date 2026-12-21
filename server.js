@@ -15,6 +15,7 @@ async function createApp() {
     q = async (s, ...p) => await db.prepare(s).all(...p),
     one = async (s, ...p) => await db.prepare(s).get(...p),
     run = async (s, ...p) => await db.prepare(s).run(...p);
+  await require('./premium').assignRequestedPremium(db);
   const demo = process.env.DEMO_MODE !== 'false' && process.env.NODE_ENV !== 'production' && !process.env.VERCEL;
   if (demo && !(await one('SELECT id FROM users LIMIT 1'))) {
     const pass = bcrypt.hashSync('DemoPass123!', 12);
@@ -100,6 +101,7 @@ async function createApp() {
   app.use('/api/admin',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
   require('./admin-portal').installAdminPortal(app,db,auth);
   require('./managed-accounts').installManagedAccounts(app,db,auth);
+  require('./premium').installPremium(app,db,auth);
   await require('./onboarding').installOnboarding(app, db, auth);
   require('./profile-photo').installProfilePhotos(app, db, auth);
   require('./creator-links').installCreatorLinks(app, db, auth);
@@ -165,14 +167,18 @@ async function createApp() {
     if (await one('SELECT id FROM users WHERE email=?', b.email.toLowerCase())) return res.status(409).json({
       error: 'An account already exists with that email.'
     });
-    if (b.role === 'creator' && await require('./influencer-management').instagramOwner(db,String(b.handle||'').toLowerCase())) return res.status(409).json({error:'That username is already registered. Choose another username.'});
-    if (b.role === 'creator' && (await one('SELECT id FROM creator_profiles WHERE lower(handle)=lower(?)', b.handle || ''))) return res.status(409).json({
-      error: 'That username is already registered. Choose another username.'
-    });
-    const uid = id();
-    await run("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,?,?,'approved',?)", uid, b.name, b.email.toLowerCase(), await bcrypt.hash(b.password, 12), b.role, JSON.stringify(Object.fromEntries(Object.entries(b).filter(([k]) => !['password', 'confirmPassword', 'terms', 'profilePhoto', 'photoUrl'].includes(k)))));
-    if (b.role === 'creator') await run('INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about,budget) VALUES(?,?,?,?,?,?,?,?,?,?)', uid, b.handle || b.name.toLowerCase().replace(/\W/g, ''), b.city || '', b.category || 'Lifestyle', Number(b.followers) || 0, Number(b.views) || 0, 0, Number(b.engagement) || 0, b.about || '', Number(b.budget) || 5000);
-    if (b.role === 'brand') await run('INSERT INTO business_profiles VALUES(?,?,?,?)', uid, b.businessCategory || '', b.city || '', b.address || '');
+    const uid = id(), passwordHash=await bcrypt.hash(b.password,12);
+    try { await db.transaction(async()=>{
+      const manager=require('./influencer-management');
+      if(b.role==='creator'){
+        await manager.lockNames(db);
+        if(await manager.usernameTaken(db,b.handle,uid))throw Error('Username already exists. Please try another username.');
+        await manager.reserveInstagram(db,require('./instagram-profile').instagramProfile(b.instagramUrl).handle,uid);
+      }
+      await run("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,?,?,'approved',?)", uid, b.name, b.email.toLowerCase(), passwordHash, b.role, JSON.stringify(Object.fromEntries(Object.entries(b).filter(([k]) => !['password','confirmPassword','terms','profilePhoto','photoUrl'].includes(k)))));
+      if (b.role === 'creator') await run('INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about,budget) VALUES(?,?,?,?,?,?,?,?,?,?)', uid, b.handle || b.name.toLowerCase().replace(/\W/g, ''), b.city || '', b.category || 'Lifestyle', Number(b.followers) || 0, Number(b.views) || 0, 0, Number(b.engagement) || 0, b.about || '', Number(b.budget) || 5000);
+      if (b.role === 'brand') await run('INSERT INTO business_profiles VALUES(?,?,?,?)', uid, b.businessCategory || '', b.city || '', b.address || '');
+    }) } catch(error){return res.status(409).json({error:error.code==='23505'?'An account already exists with that email or username.':error.message||'Account already exists.'})}
     if (b.role === 'creator') for (const key of ['reels', 'youtube', 'portfolio', 'intro']) {
       if (b[key] && /^https:\/\//.test(b[key])) await run('INSERT INTO portfolio_items VALUES(?,?,?,?)', id(), uid, b[key], key);
     }
@@ -185,10 +191,10 @@ async function createApp() {
     const suggest=req.query.suggest==='1',term=String(req.query.q||'').trim().toLowerCase().replace(/^@/,'');
     if(suggest&&!term)return res.json([]);
     let rows = await q("SELECT c.id,u.name,c.handle,c.city,c.category,c.followers,c.views,c.rating,c.engagement,c.image,c.cover,c.about,c.available,c.verified,c.featured,u.details FROM creator_profiles c JOIN users u ON u.id=c.id WHERE u.status='approved'"+(suggest?" AND lower(u.email) NOT LIKE '%@collab.studio'":""));
-    const reviewBadges=await require('./verification').badgeMap(db);
+    const reviewBadges=await require('./verification').badgeMap(db),premiumCreators=await require('./premium').premiumMap(db);
     rows = rows.filter(c=>!JSON.parse(c.details || '{}').onboardingRequired).map(c=>{
       const {details,...profile}=c;const location=JSON.parse(details || '{}');
-      return {...profile,reviewBadge:reviewBadges[profile.id]||null,image:require('./profile-photo').photoUrl(profile.id,location,profile.image),country:location.country || '',state:location.state || ''};
+      return {...profile,reviewBadge:reviewBadges[profile.id]||null,premium:!!premiumCreators[profile.id],image:require('./profile-photo').photoUrl(profile.id,location,profile.image),country:location.country || '',state:location.state || ''};
     }).filter(c=>(!req.query.country || c.country===req.query.country) && (!req.query.state || c.state===req.query.state));
     if(suggest){rows=rows.filter(c=>c.handle.toLowerCase().startsWith(term)||c.name.toLowerCase().split(/\s+/).some(word=>word.startsWith(term)));rows.sort((a,b)=>a.name.localeCompare(b.name));return res.json(rows.slice(0,30))}
     const s = String(req.query.q || '').toLowerCase();
@@ -212,7 +218,7 @@ async function createApp() {
     const {details,...publicProfile}=c;
     res.json({
       ...publicProfile,
-      reviewBadge:(await require('./verification').badgeMap(db))[c.id]||null,
+      reviewBadge:(await require('./verification').badgeMap(db))[c.id]||null,premium:await require('./premium').isPremium(db,c.id),
       image:require('./profile-photo').photoUrl(c.id,details,c.image),
       portfolio: await q('SELECT * FROM portfolio_items WHERE creator_id=?', c.id),
       reviews: await q('SELECT rating,comment,created FROM reviews WHERE creator_id=?', c.id)
@@ -317,14 +323,14 @@ async function createApp() {
   app.get('/api/posts', async (req, res) => {
     const rows = await q("SELECT p.*,c.handle,c.image,c.category,c.rating,u.name,u.details FROM portfolio_items p JOIN users u ON u.id=p.creator_id JOIN creator_profiles c ON c.id=u.id WHERE u.status='approved' ORDER BY p.id DESC");
     const posts = [];
-    const reviewBadges=await require('./verification').badgeMap(db);
+    const reviewBadges=await require('./verification').badgeMap(db),premiumCreators=await require('./premium').premiumMap(db);
     for (const item of rows) {
       if (req.query.creator && item.creator_id !== req.query.creator) continue;
       const {details,...publicPost}=item;
       if(JSON.parse(details || '{}').onboardingRequired)continue;
       let instagramUrl = '';
       try { instagramUrl = require('./instagram-profile').instagramProfile(JSON.parse(details || '{}').instagramUrl).instagramUrl; } catch {}
-      try { posts.push({...publicPost,reviewBadge:reviewBadges[item.creator_id]||null,instagramUrl,image:require('./profile-photo').photoUrl(item.creator_id,details,item.image),embed:require('./post-links').videoEmbed(item.type,item.url)}); } catch {}
+      try { posts.push({...publicPost,reviewBadge:reviewBadges[item.creator_id]||null,premium:!!premiumCreators[item.creator_id],instagramUrl,image:require('./profile-photo').photoUrl(item.creator_id,details,item.image),embed:require('./post-links').videoEmbed(item.type,item.url)}); } catch {}
     }
     res.json(req.query.creator ? posts : posts.slice(0,100));
   });
