@@ -102,6 +102,14 @@ function installInfluencerManagement(app,db,auth,{validateCreator,validPassword,
   await db.prepare('INSERT INTO portfolio_items VALUES(?,?,?,?)').run(id,req.params.id,url,platform);
   res.status(201).json({ok:true,id});
  });
+ app.patch('/api/admin/creators/:id/posts/:postId',auth(['admin']),async(req,res)=>{
+  if(!await getCreator(req.params.id))return res.sendStatus(404);
+  const {platform,url}=req.body;
+  try{videoEmbed(platform,url)}catch(error){return fail(res,error)}
+  const result=await db.prepare('UPDATE portfolio_items SET url=?,type=? WHERE id=? AND creator_id=?').run(url,platform,req.params.postId,req.params.id);
+  if(!result.changes)return res.sendStatus(404);
+  res.json({ok:true});
+ });
  app.delete('/api/admin/creators/:id/posts/:postId',auth(['admin']),async(req,res)=>{
   const result=await db.prepare('DELETE FROM portfolio_items WHERE id=? AND creator_id=?').run(req.params.postId,req.params.id);
   if(!result.changes)return res.sendStatus(404);
