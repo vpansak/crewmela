@@ -469,7 +469,7 @@ openSettings=function(){
  const options=$('.settings-options');if(!options)return;
  const button=document.createElement('button');button.className='btn secondary';button.textContent='Verify or change login email';options.prepend(button);
  button.onclick=()=>{
-  modal(`<h2>Login email</h2><p>We’ll send a verification link to this address. Open it in the browser where you’re signed in.</p><form id="change-email-form"><label>Email</label><input name="email" type="email" required autocomplete="email" value="${esc(user?.email||'')}"><p class="error" id="change-email-status" role="status"></p><button class="btn" type="submit">Send verification link</button></form>`);
+  modal(`<h2>Login email</h2><p>We’ll send a verification link to this address. Open it in the browser where you’re signed in.</p><form id="change-email-form"><label>Email</label><input name="email" type="email" required autocomplete="email" value="${esc(user?.email||'')}"><label>Current password (if you use one)</label><input name="password" type="password" autocomplete="current-password" maxlength="72"><p class="error" id="change-email-status" role="status"></p><button class="btn" type="submit">Send verification link</button></form>`);
   $('#change-email-form').onsubmit=async event=>{
    event.preventDefault();const b=event.target.querySelector('button');b.disabled=true;
    try{await api('/email-auth/change',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});$('#change-email-status').textContent='Check your email for the verification link.'}
