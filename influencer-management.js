@@ -50,6 +50,7 @@ function installInfluencerManagement(app,db,auth,{validateCreator,validPassword,
    const details={authProvider:'password',emailVerified:false,managedByAdmin:true,onboardingRequired:false,onboardingCompleted:true,username:data.handle,instagramUrl:data.instagramUrl,contactEmail:data.email||'',phone:data.phone};
    await db.prepare("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,?,'creator','approved',?)").run(id,data.name,data.email,passwordHash,JSON.stringify(details));
    await db.prepare("INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about) VALUES(?,?,'','Lifestyle',0,0,0,0,'')").run(id,data.handle);
+   await db.prepare('INSERT INTO platform_settings(key,value) VALUES(?,?)').run('managed-credential:'+id,'true');
   })}catch(error){if(error.code==='23505')return fail(res,Error('Email or Instagram ID already exists.'));return fail(res,error)}
   res.status(201).json({ok:true,id,username:data.handle,bioPath:'/'+encodeURIComponent(data.handle)});
  });
@@ -80,9 +81,10 @@ function installInfluencerManagement(app,db,auth,{validateCreator,validPassword,
    details.about=String(b.about||'').trim().slice(0,2000);details.contactEmail=email||'';if(email!==(user.email||null))details.emailVerified=false;
    if(email!==(user.email||null)){
     await db.prepare("DELETE FROM oauth_identities WHERE provider='google' AND user_id=?").run(id);
+    await db.prepare('DELETE FROM platform_settings WHERE key=?').run('email-proof:'+id);
     await revokeCreatorSessions(db,id);
    }
-   if(passwordHash)await revokeCreatorSessions(db,id);
+   if(passwordHash){await revokeCreatorSessions(db,id);await db.prepare('INSERT INTO platform_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('managed-credential:'+id,'true');}
    await db.prepare('UPDATE users SET name=?,email=?,password=?,details=? WHERE id=?').run(name,email,passwordHash||user.password,JSON.stringify(details),id);
    await db.prepare('UPDATE creator_profiles SET handle=?,city=?,category=?,about=? WHERE id=?').run(handle,details.city,String(b.category||'Lifestyle').trim().slice(0,80)||'Lifestyle',details.about,id);
   })}catch(error){return fail(res,error)}
