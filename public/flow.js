@@ -41,28 +41,11 @@ footer = function() { return bottom(); };
 
 function authScreen(signup = false, error = '') {
   authSignup=signup;
-  $('#app').innerHTML=`<main class="account-page"><section class="account-card"><span class="account-symbol">CM</span><h1>${signup?'Create your creator account':'Log in to CreoMela'}</h1><p>${signup?'Create your creator account with Google or email.':'Your creators, your stories, your community.'}</p><button class="btn google-button social-provider" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:8px 0;min-height:44px" id="google-continue"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.5-.1-3-.4-4.5H24v8.5h11a9.5 9.5 0 0 1-4.1 6.2v5.2h6.6c3.9-3.6 6.1-8.8 6.1-15.4z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.2c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.4A20.4 20.4 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.4a12.1 12.1 0 0 1 0-7.8v-5.4H5.8a20.1 20.1 0 0 0 0 18.6l6.8-5.4z"/><path fill="#EA4335" d="M24 11.2c3 0 5.6 1 7.7 3l5.8-5.8A19.6 19.6 0 0 0 24 3.2 20.4 20.4 0 0 0 5.8 14.2l6.8 5.4c1.6-4.8 6.1-8.4 11.4-8.4z"/></svg> Continue with Google</button>${signup?'':`<p class="auth-divider">or log in with username, Instagram ID or email and password</p><form id="creator-password-login"><label for="login-identifier">Username, Instagram ID or email</label><input id="login-identifier" name="identifier" required autocomplete="username" maxlength="254"><label for="login-password">Password</label><input id="login-password" name="password" type="password" required autocomplete="current-password" maxlength="72"><button class="btn" type="submit">Log in with password</button></form><form id="email-login"><label for="email-login-address">Registered email</label><input id="email-login-address" type="email" required autocomplete="email" maxlength="254"><button class="btn secondary" type="submit">Continue with email</button><button class="text-button" id="email-reset" type="button">Forgot password?</button><p class="tiny" id="email-login-status" role="status"></p></form>`}<p class="error" id="form-error" role="alert">${esc(error)}</p><p class="auth-switch">${signup?'Already have an account?':'Don’t have an account?'} <button id="auth-switch">${signup?'Log in':'Create account'}</button></p></section></main>`;
+  $('#app').innerHTML=`<main class="account-page"><section class="account-card"><span class="account-symbol">CM</span><h1>${signup?'Create your creator account':'Log in to CreoMela'}</h1><p>${signup?'Create your creator account with Google or email.':'Your creators, your stories, your community.'}</p><button class="btn google-button social-provider" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:8px 0;min-height:44px" id="google-continue"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.5-.1-3-.4-4.5H24v8.5h11a9.5 9.5 0 0 1-4.1 6.2v5.2h6.6c3.9-3.6 6.1-8.8 6.1-15.4z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.2c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.4A20.4 20.4 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.4a12.1 12.1 0 0 1 0-7.8v-5.4H5.8a20.1 20.1 0 0 0 0 18.6l6.8-5.4z"/><path fill="#EA4335" d="M24 11.2c3 0 5.6 1 7.7 3l5.8-5.8A19.6 19.6 0 0 0 24 3.2 20.4 20.4 0 0 0 5.8 14.2l6.8 5.4c1.6-4.8 6.1-8.4 11.4-8.4z"/></svg> Continue with Google</button>${signup?'':`<p class="auth-divider">or log in with username, Instagram ID or email and password</p><form id="creator-password-login"><label for="login-identifier">Username, Instagram ID or email</label><input id="login-identifier" name="identifier" required autocomplete="username" maxlength="254"><label for="login-password">Password</label><input id="login-password" name="password" type="password" required autocomplete="current-password" maxlength="72"><button class="btn" type="submit">Log in with password</button></form>`}<p class="error" id="form-error" role="alert">${esc(error)}</p><p class="auth-switch">${signup?'Already have an account?':'Don’t have an account?'} <button id="auth-switch">${signup?'Log in':'Create account'}</button></p></section></main>`;
   $('#auth-switch').onclick=()=>authScreen(!signup);
   if(signup){
     $('#google-continue').insertAdjacentHTML('afterend','<button class="btn secondary" id="password-signup">Create with email and password</button>');
     $('#password-signup').onclick=()=>{creatorSignupStep=0;registration={};regRole='creator';creatorSignup()};
-  }else{
-    const request=async purpose=>{
-      const email=$('#email-login-address');if(!email.reportValidity())return;
-      const status=$('#email-login-status');status.textContent='Sending…';
-      try{
-        const config=await api('/email-auth/config');
-        if(!config.enabled&&purpose==='login'){
-          status.textContent='Opening Google to verify your email…';
-          const result=await api('/auth/google/email-start',{method:'POST',body:JSON.stringify({email:email.value})});
-          location.assign(result.url);return;
-        }
-        const result=await api('/email-auth/request',{method:'POST',body:JSON.stringify({email:email.value,purpose})});status.textContent=result.message;
-      }
-      catch(error){status.textContent=error.message}
-    };
-    $('#email-login').onsubmit=event=>{event.preventDefault();request('login')};
-    $('#email-reset').onclick=()=>request('reset');
   }
   if(!signup) $('#creator-password-login').onsubmit=async event=>{
     event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
