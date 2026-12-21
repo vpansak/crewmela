@@ -76,7 +76,8 @@ async function loadManagedPosts(id){
  const list=$('#admin-post-list');if(!list||list.dataset.creator!==id)return;
  try{
   const posts=await api('/admin/creators/'+encodeURIComponent(id)+'/posts');if(!list.isConnected)return;
-  list.innerHTML=posts.length?posts.map(p=>`<article class="managed-post"><div class="managed-post-info">${managedPostThumbnail(p)}<b>${esc(p.type)}</b></div><button class="btn secondary" data-delete-post="${esc(p.id)}">Delete</button></article>`).join(''):'<p>No posts yet.</p>';
+  list.innerHTML=posts.length?posts.map(p=>`<article class="managed-post"><div class="managed-post-info">${managedPostThumbnail(p)}<div><b>${esc(p.type)}</b><br>${/^https:\/\//i.test(p.url)?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Open original ↗</a>`:''}</div></div><button class="btn secondary" data-edit-post="${esc(p.id)}">Edit link</button><button class="btn secondary" data-delete-post="${esc(p.id)}">Delete</button></article>`).join(''):'<p>No posts yet.</p>';
+  list.querySelectorAll('[data-edit-post]').forEach(b=>b.onclick=()=>adminPostForm(id,posts.find(p=>p.id===b.dataset.editPost)));
   list.querySelectorAll('[data-delete-post]').forEach(b=>b.onclick=async()=>{
    if(!confirm('Delete this post?'))return;b.disabled=true;
    try{await api('/admin/creators/'+encodeURIComponent(id)+'/posts/'+encodeURIComponent(b.dataset.deletePost),{method:'DELETE'});await loadManagedPosts(id);toast('Post deleted.')}
@@ -84,12 +85,12 @@ async function loadManagedPosts(id){
   });
  }catch(error){if(list.isConnected)list.textContent=error.message}
 }
-function adminPostForm(id){
+function adminPostForm(id,existing=null){
  const wrap=$('#admin-post-form-wrap');wrap.hidden=false;
- wrap.innerHTML=`<form id="managed-post-form" class="managed-form"><label>Platform</label><select name="platform">${['Direct video','Instagram','YouTube','Facebook','Google Drive'].map(p=>`<option>${p}</option>`).join('')}</select><label>Video link</label><input name="url" type="url" required placeholder="https://"><p class="error" id="managed-post-error" role="alert"></p><button class="btn" type="submit">Publish post</button></form>`;
+ wrap.innerHTML=`<form id="managed-post-form" class="managed-form"><label>Platform</label><select name="platform">${['Direct video','Instagram','YouTube','Facebook','Google Drive'].map(p=>`<option ${existing?.type===p?'selected':''}>${p}</option>`).join('')}</select><label>Video link</label><input name="url" type="url" required value="${esc(existing?.url||'')}" placeholder="https://"><p class="error" id="managed-post-error" role="alert"></p><button class="btn" type="submit">${existing?'Save link':'Publish post'}</button></form>`;
  $('#managed-post-form').onsubmit=async event=>{event.preventDefault();const b=event.target.querySelector('button');b.disabled=true;try{
-  await api('/admin/creators/'+encodeURIComponent(id)+'/posts',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
-  wrap.hidden=true;wrap.innerHTML='';await loadManagedPosts(id);toast('Post published.');
+  await api('/admin/creators/'+encodeURIComponent(id)+'/posts'+(existing?'/'+encodeURIComponent(existing.id):''),{method:existing?'PATCH':'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
+  wrap.hidden=true;wrap.innerHTML='';await loadManagedPosts(id);toast(existing?'Post link updated.':'Post published.');
  }catch(error){$('#managed-post-error').textContent=error.message;b.disabled=false}};
 }
 function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
