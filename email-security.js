@@ -71,6 +71,8 @@ function installEmailSecurity(app,db,auth,createSession){
  app.post('/api/email-auth/change',auth(),async(req,res)=>{
   const config=mailConfig();if(!config)return res.status(503).json({error:'Email delivery is not configured yet.'});
   const email=normalize(req.body.email);if(!validEmail(email)||isAdminEmail(email)||!active(req.user))return res.status(400).json({error:'Enter a valid account email.'});
+  const credential=await db.prepare('SELECT password FROM users WHERE id=?').get(req.user.id);
+  if(credential?.password&&(typeof req.body.password!=='string'||Buffer.byteLength(req.body.password,'utf8')>72||!await bcrypt.compare(req.body.password,credential.password)))return res.status(403).json({error:'Enter your current password to change your email.'});
   const cookie=req.cookies.session,session=cookie&&await db.prepare('SELECT expires FROM sessions WHERE token=? AND user_id=?').get(digest(cookie),req.user.id);
   if(!session||session.expires-Date.now()<604800000-600000)return res.status(403).json({error:'Sign out and sign in again before changing your email.'});
   if(!await limit(db,'change:'+req.user.id,4)||!await limit(db,'mail-email:'+email,4))return res.status(429).json({error:'Too many requests. Try again later.'});
