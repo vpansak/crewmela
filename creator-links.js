@@ -55,7 +55,7 @@ function installCreatorLinks(app,db,auth) {
     if(!row)return null;
     const details=JSON.parse(row.details||'{}');
     if(details.onboardingRequired)return null;
-    return {id:row.id,name:row.name,handle:row.handle,city:row.city,category:row.category,photoUrl:require('./profile-photo').photoUrl(row.id,details,row.image)};
+    return {id:row.id,name:row.name,handle:row.handle,reviewBadge:(await require('./verification').badgeMap(db))[row.id]||null,city:row.city,category:row.category,photoUrl:require('./profile-photo').photoUrl(row.id,details,row.image)};
   };
   const categoryProfile=async value=>{
     if(typeof value!=='string'||!value.trim()||value.length>80||/[\x00-\x1f]/.test(value))return null;
@@ -68,7 +68,7 @@ function installCreatorLinks(app,db,auth) {
     const row=await db.prepare('SELECT handle FROM creator_profiles WHERE id=?').get(req.user.id);
     const profile=await creator(row?.handle);
     if(!profile)return res.status(400).json({error:'Complete your creator profile to share your link.'});
-    res.json({handle:profile.handle,path:'/'+encodeURIComponent(profile.handle)});
+    res.json({handle:profile.handle,path:'/'+encodeURIComponent(profile.handle),reviewBadge:(await require('./verification').badgeMap(db))[req.user.id]||null});
   });
   app.get('/api/public-creators/:handle',async(req,res)=>{
     const profile=await creator(req.params.handle);
