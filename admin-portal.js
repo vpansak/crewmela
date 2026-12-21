@@ -27,7 +27,8 @@ function installAdminPortal(app,db,auth){
  });
  app.patch('/api/admin/inquiries/:id',auth(['admin']),async(req,res)=>{
   if(!inquiryStatuses.includes(req.body.status))return res.status(400).json({error:'Choose a valid inquiry status.'});
-  const row=await db.prepare('SELECT id,brand_id FROM collaboration_requests WHERE id=?').get(req.params.id);if(!row)return res.status(404).json({error:'Inquiry not found.'});
+  const row=await db.prepare('SELECT id,brand_id,creator_id,status FROM collaboration_requests WHERE id=?').get(req.params.id);if(!row)return res.status(404).json({error:'Inquiry not found.'});
+  if(row.creator_id && ['NEW REQUEST','CREATOR REVIEW'].includes(row.status) && req.body.status!=='CANCELLED')return res.status(409).json({error:'Use the creator review action first.'});
   if(row.brand_id && ['IN PROGRESS','COMPLETED'].includes(req.body.status) && !(await db.prepare("SELECT id FROM payments WHERE request_id=? AND status='Received' AND gateway_reference IS NOT NULL").get(row.id)))return res.status(400).json({error:'A confirmed gateway payment is required before advancing this campaign.'});
   await db.prepare('UPDATE collaboration_requests SET status=? WHERE id=?').run(req.body.status,req.params.id);res.json({ok:true});
  });

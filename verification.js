@@ -29,8 +29,9 @@ function imageBytes(value){
  return b;
 }
 async function badgeMap(db){
+ const crownOnly=await db.prepare("SELECT value FROM platform_settings WHERE key='premium-grant:20261221'").get();
  const rows=await db.prepare('SELECT key,value FROM platform_settings WHERE key LIKE ?').all(prefix+'%');
- return Object.fromEntries(rows.map(r=>[r.key.slice(prefix.length),parse(r.value)]).filter(([,r])=>r.status==='approved'&&badges.includes(r.badge)).map(([id,r])=>[id,r.badge]));
+ return Object.fromEntries(rows.map(r=>[r.key.slice(prefix.length),parse(r.value)]).filter(([id,r])=>id!==crownOnly?.value&&r.status==='approved'&&badges.includes(r.badge)).map(([id,r])=>[id,r.badge]));
 }
 function installVerification(app,db,auth){
  const keyFor=id=>prefix+id;

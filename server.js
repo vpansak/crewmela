@@ -100,6 +100,7 @@ async function createApp() {
   });
   app.use('/api/admin',(req,res,next)=>{res.set('Cache-Control','no-store');next()});
   require('./admin-portal').installAdminPortal(app,db,auth);
+  require('./inquiry-review').installInquiryReview(app,db,auth);
   require('./managed-accounts').installManagedAccounts(app,db,auth);
   require('./premium').installPremium(app,db,auth);
   await require('./onboarding').installOnboarding(app, db, auth);
