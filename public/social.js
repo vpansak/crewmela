@@ -23,9 +23,10 @@ register = async function(role) {
 async function creatorSignup() {
   const states = registration.country ? await api('/locations?country='+encodeURIComponent(registration.country)) : [];
   const fields = creatorSignupStep === 0
-    ? field('name','Full name','text',true)+field('instagramUrl','Instagram profile URL','url',true)+field('whatsapp','WhatsApp number','tel',true)+field('phone','Phone number','tel',true)+field('email','Email ID','email',true)+locationSelect('country','Country',countries)+locationSelect('state','State / region',states,states.length>0)+field('city','City — type your city','text',true)+field('dob','Date of birth','date',true)
+    ? field('name','Full name','text',true)+`<div><label for="signup-username">CreoMela username (optional)</label><input id="signup-username" name="username" maxlength="30" autocomplete="username" value="${esc(registration.username||'')}" placeholder="Defaults to Instagram username"></div>`+field('instagramUrl','Instagram profile URL','url',true)+field('whatsapp','WhatsApp number','tel',true)+field('phone','Phone number','tel',true)+field('email','Email ID','email',true)+locationSelect('country','Country',countries)+locationSelect('state','State / region',states,states.length>0)+field('city','City — type your city','text',true)+field('dob','Date of birth','date',true)
     : field('password','Password (at least 10 characters)','password',true)+field('confirmPassword','Confirm password','password',true);
   modal(`<div class="eyebrow">CREATE ID AS CREATOR · ${creatorSignupStep+1} / 2</div><h2>${creatorSignupStep?'Secure your account':'Join CreoMela'}</h2><form id="creator-signup"><div class="signup-fields">${fields}</div>${creatorSignupStep?'<label class="check"><input type="checkbox" name="terms" required> I accept the terms and privacy policy.</label><p class="tiny">Continue saves your account and opens WhatsApp to the CreoMela admin with your application and the details you entered, including date of birth. Your password is never included. Review the message and press Send in WhatsApp. Your account is active immediately.</p>':''}<p class="error" id="form-error" role="alert"></p><div class="form-bottom">${creatorSignupStep?'<button type="button" class="btn secondary" id="signup-back">Back</button>':''}<button class="btn" type="submit">Continue</button></div></form>`,true);
+  bindUsernameSuggestions($('#signup-username'));
   if ($('#f-dob')) $('#f-dob').max = new Date().toISOString().slice(0,10);
   if ($('#f-country')) $('#f-country').onchange = async () => {
     Object.assign(registration,Object.fromEntries(new FormData($('#creator-signup'))));
@@ -36,7 +37,13 @@ async function creatorSignup() {
   $('#creator-signup').onsubmit=async event=>{
     event.preventDefault();
     Object.assign(registration,Object.fromEntries(new FormData(event.target)));
-    if (!creatorSignupStep) { creatorSignupStep=1; return creatorSignup(); }
+    if (!creatorSignupStep) {
+      const input=$('#signup-username');
+      if(input?.value.trim()){
+       try{const result=await api('/username-availability?username='+encodeURIComponent(input.value.trim()));if(!result.valid||!result.available){input.dispatchEvent(new Event('input'));$('#form-error').textContent=result.valid?'Username already exists. Please try another username.':'Enter a valid username.';input.focus();return}}catch(error){$('#form-error').textContent=error.message;return}
+      }
+      creatorSignupStep=1;return creatorSignup()
+    }
     if (registration.password !== registration.confirmPassword) { $('#form-error').textContent='Passwords do not match.'; return; }
     const button=event.target.querySelector('[type=submit]');
     button.disabled=true;
@@ -48,7 +55,7 @@ async function creatorSignup() {
       location.hash='dashboard';
       await dashboard();
 
-    } catch(error) { if($('#form-error')) $('#form-error').textContent=error.message;button.disabled=false; }
+    } catch(error) { if(/username already exists/i.test(error.message)){creatorSignupStep=0;await creatorSignup();if($('#form-error'))$('#form-error').textContent=error.message;}else{if($('#form-error')) $('#form-error').textContent=error.message;button.disabled=false;} }
   };
 }
 
