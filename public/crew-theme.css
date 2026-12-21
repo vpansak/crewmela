@@ -180,3 +180,9 @@ h1,h2,h3,h4,.wordmark{color:#29233f}
  .home-feed .post-actions{padding:10px 12px;min-height:54px}
  .home-feed .post-action-buttons .btn{padding:8px 14px}
 }
+
+.username-feedback{font-size:13px;color:#625778;margin:4px 0 10px}
+.username-feedback:empty{display:none}
+.username-feedback p{margin:5px 0}
+.username-suggestion{display:inline-block;margin:3px 6px 3px 0;padding:6px 10px;border:1px solid #d9caef;border-radius:20px;background:#f5f0ff;color:#57369d;font-weight:600}
+.username-suggestion:hover{background:#e8dcff}
