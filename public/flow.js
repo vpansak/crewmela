@@ -386,8 +386,12 @@ async function notificationsPage(){
  $('#app').innerHTML=`<main class="help-page notification-page"><div class="help-top"><button class="help-back" id="notification-back">← Back</button><span>CreoMela</span></div><section class="help-intro"><div class="eyebrow">YOUR ACCOUNT</div><h1>Notifications</h1><p>Updates related to your CreoMela account.</p></section><div id="notification-list" role="status">Loading notifications…</div></main>`;
  $('#notification-back').onclick=()=>{location.hash='dashboard'};
  const list=$('#notification-list');
- try{const rows=await api('/notifications');if(!list.isConnected)return;
-  list.innerHTML=rows.length?rows.map(n=>`<article class="notification-item ${n.read?'':'unread'}"><p>${esc(n.message)}</p><small>${esc(n.created||'')}</small></article>`).join(''):'<p class="empty">No notifications yet.</p>';
+ try{
+  const [rows,reviews]=await Promise.all([api('/notifications'),user.role==='creator'?api('/creator-inquiries'):Promise.resolve([])]);if(!list.isConnected)return;
+  list.innerHTML=reviews.map(r=>`<article class="notification-item"><div class="eyebrow">INQUIRY · ${esc(r.id)}</div><h2>${esc(r.companyName)}</h2><p class="admin-long-text">${esc(r.requirements||r.title||'')}</p><dl class="admin-details">${[['Email',r.email],['Phone',r.phone],['WhatsApp',r.whatsapp],['Website',r.website],['Budget',r.budget?money(r.budget):''],['Social links',(r.companySocials||[]).map(x=>x.platform+': '+x.url).join(' · ')],['More details',r.additionalDetails]].filter(([,v])=>v).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  ${r.state==='pending'?`<button class="btn" data-review="${esc(r.id)}" data-decision="accepted">Approve</button> <button class="btn" data-review="${esc(r.id)}" data-decision="declined">Decline</button>`:`<p>${r.state==='accepted'?'Approved':'Declined'}</p>`}
+  <p class="tiny">CreoMela contact ${/^\d{8,15}$/.test(r.contactNumber||'')?`<a href="tel:${esc(r.contactNumber)}">+${esc(r.contactNumber)}</a>`:''}</p></article>`).join('')+rows.map(n=>`<article class="notification-item ${n.read?'':'unread'}"><p>${esc(n.message)}</p><small>${esc(n.created||'')}</small></article>`).join('')||'<p class="empty">No notifications yet.</p>';
+  list.querySelectorAll('[data-review]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/creator-inquiries/'+encodeURIComponent(b.dataset.review)+'/decision',{method:'POST',body:JSON.stringify({state:b.dataset.decision})});await notificationsPage()}catch(e){b.disabled=false;toast(e.message)}});
   if(rows.some(n=>!n.read))await api('/notifications/read',{method:'POST'});
  }catch(e){if(list.isConnected)list.textContent=e.message}
 }
