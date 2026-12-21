@@ -331,16 +331,24 @@ async function createApp() {
       if(JSON.parse(details || '{}').onboardingRequired)continue;
       let instagramUrl = '';
       try { instagramUrl = require('./instagram-profile').instagramProfile(JSON.parse(details || '{}').instagramUrl).instagramUrl; } catch {}
-      try { posts.push({...publicPost,reviewBadge:reviewBadges[item.creator_id]||null,premium:!!premiumCreators[item.creator_id],instagramUrl,image:require('./profile-photo').photoUrl(item.creator_id,details,item.image),embed:require('./post-links').videoEmbed(item.type,item.url)}); } catch {}
+      try { posts.push({...publicPost,reviewBadge:reviewBadges[item.creator_id]||null,premium:!!premiumCreators[item.creator_id],instagramUrl,image:require('./profile-photo').photoUrl(item.creator_id,details,item.image),embed:['Text','Web link'].includes(item.type)?null:require('./post-links').videoEmbed(item.type,item.url)}); } catch {}
     }
     res.json(req.query.creator ? posts : posts.slice(0,100));
   });
   app.post('/api/posts', auth(['creator']), async (req, res) => {
     if(req.user.onboardingRequired)return res.status(400).json({error:'Complete your profile before posting.'});
     if (req.user.status !== 'approved') return res.status(403).json({error:'This account is not active.'});
-    const {platform,url} = req.body;
+    let {platform,url} = req.body;
+    if(platform==='Text'){
+      url=String(req.body.text||'').trim();
+      if(!url||url.length>2000)return res.status(400).json({error:'Write a post of up to 2,000 characters.'});
+    }
+    if(platform==='Web link'){
+      try{const parsed=new URL(url);if(parsed.protocol!=='https:'||parsed.username||parsed.password||url.length>2000)throw Error();url=parsed.href}
+      catch{return res.status(400).json({error:'Enter a valid HTTPS link.'})}
+    }
     let embed;
-    try { embed = require('./post-links').videoEmbed(platform,url); }
+    try { if(!['Text','Web link'].includes(platform))embed = require('./post-links').videoEmbed(platform,url); }
     catch (error) { return res.status(400).json({error:error.message}); }
     const postId = Date.now().toString().padStart(16,'0') + '-' + id();
     await run('INSERT INTO portfolio_items VALUES(?,?,?,?)',postId,req.user.id,url,platform);
