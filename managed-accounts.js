@@ -16,7 +16,7 @@ function validateCreator(input={}) {
   const email=String(input.email||'').trim()?normalizeEmail(input.email):null;
   if(email&&isAdminEmail(email))throw Error('This email is reserved for administrative access.');
   const instagram=instagramProfile(input.instagram);
-  const {handle,username}=profileUsername('',instagram.handle);
+  const {handle,username}=profileUsername(input.username,instagram.handle);
   const phone=String(input.phone||'').trim();
   if(phone&&!/^\+?[\d\s()-]{7,25}$/.test(phone))throw Error('Enter a valid mobile number.');
   if(input.password!==input.confirmPassword)throw Error('Passwords do not match.');
