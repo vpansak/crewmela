@@ -133,6 +133,13 @@ async function createApp() {
     const read=new Set(Array.isArray(ids)?ids:[]);
     res.set('Cache-Control','no-store').json(rows.map(n=>({...n,read:read.has(n.id)})));
   });
+  app.post('/api/notifications/delete',auth(),async(req,res)=>{
+    const ids=req.body.ids;
+    if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!/^[-a-zA-Z0-9_]{1,100}$/.test(id)))return res.status(400).json({error:'Select valid notifications.'});
+    const unique=[...new Set(ids)];
+    const result=await db.prepare('DELETE FROM notifications WHERE user_id=? AND id IN ('+unique.map(()=>'?').join(',')+')').run(req.user.id,...unique);
+    res.json({ok:true,deleted:result.changes});
+  });
   app.post('/api/notifications/read',auth(),async(req,res)=>{
     const rows=await q('SELECT id FROM notifications WHERE user_id=? ORDER BY created DESC LIMIT 100',req.user.id);
     await run("INSERT INTO platform_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",'notifications-read:'+req.user.id,JSON.stringify(rows.map(n=>n.id)));
