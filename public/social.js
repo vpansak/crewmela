@@ -153,6 +153,11 @@ profile = async function(id) {
 
 function verificationBadge(color){
  if(!['blue','yellow','red','green'].includes(color))return '';
- const labels={blue:'Reviewed profile',yellow:'Major creator',red:'CreoMela creator',green:'CreoMela team'};
- return `<span class="verification-badge badge-${color}" role="img" aria-label="${labels[color]}" title="${labels[color]}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3.2 3.2L15 6.8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+ const labels={blue:'Verified profile',yellow:'Verified major creator',red:'Verified CreoMela creator',green:'Verified CreoMela team'};
+ const points=Array.from({length:24},(_,i)=>{
+  const a=-Math.PI/2+i*Math.PI/12,r=i%2?9.1:11.7;
+  return (12+Math.cos(a)*r).toFixed(2)+','+(12+Math.sin(a)*r).toFixed(2);
+ }).join(' ');
+ return `<span class="verification-badge badge-${color}" role="img" aria-label="${labels[color]}" title="${labels[color]}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon fill="currentColor" points="${points}"/><path class="badge-check" d="m6.8 12 3.4 3.4 7-7" fill="none" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter"/></svg></span>`;
 }
+function verifiedLabel(color){return color?verificationBadge(color)+'<span class="verified-label">Verified</span>':''}
