@@ -149,7 +149,7 @@ async function installGoogleAuth(app, db, {
       }
       const existing=linked||await db.prepare('SELECT * FROM users WHERE lower(email)=?').get(email);
       if(hint&&!existing)return fail('not-registered');
-      if(existing?.role==='admin'||adminEmailAllowed(email))return fail('account-exists');
+      if(existing?.role==='admin'||adminEmailAllowed(email))return fail('admin-account');
       if(existing&&['blocked','rejected'].includes(existing.status))return fail('inactive-account');
       if(intent==='signup'&&existing)return fail(existing.role==='creator'?'registered-creator':'registered-business');
       if(existing&&existing.role!==accountRole)return fail('account-exists');
