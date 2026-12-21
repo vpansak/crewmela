@@ -70,8 +70,16 @@ function postInquiryMailto(post){
  const body=['Hello CreoMela team,','I would like more information about this post.','',`Creator: ${post.name}`,`Username: @${post.handle}`,`Platform: ${post.type}`,`Post link: ${post.url}`,`Creator profile: ${location.origin}/${encodeURIComponent(post.handle)}`,'','My requirement: '].join('\n');
  return 'mailto:infoo.alok@gmail.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
 }
+function shareCreatorPost(postId,handle){
+ const url=location.origin+'/'+encodeURIComponent(handle)+'?post='+encodeURIComponent(postId)+'#post-'+encodeURIComponent(postId);
+ modal(`<h2>Share post</h2><p>Share this post with your audience.</p><label for="share-post-url">Post link</label><input id="share-post-url" readonly value="${esc(url)}"><div class="profile-buttons"><a class="btn" href="https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}" target="_blank" rel="noopener noreferrer">Share on X</a><button class="btn secondary" id="copy-instagram-link">Copy link for Instagram</button></div><p class="tiny">Paste the copied link into your Instagram story or message.</p>`);
+ $('#copy-instagram-link').onclick=async()=>{try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch{const field=$('#share-post-url');field.focus();field.select();toast('Select and copy the link.')}};
+}
+function creatorTextMarkup(value){
+ return String(value||'').split(/(https:\/\/[^\s<>]+)/g).map(part=>/^https:\/\//i.test(part)?`<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>`:esc(part)).join('');
+}
 function feedPost(post) {
-  return `<article class="social-post" data-platform="${esc(post.type)}">${post.type==='Direct video'?`<video class="post-video native-video" src="${esc(post.embed)}" playsinline preload="metadata" loop onloadedmetadata="prepareFeedVideo(this)" onpause="this.setAttribute('aria-label','Play video')" tabindex="0" role="button" aria-label="Play video" onclick="toggleFeedVideo(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFeedVideo(this)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></video><p class="video-error" hidden>This video could not be played. Use a public MP4 or WebM video link.</p>`:`<iframe class="post-video" src="${esc(post.embed)}" title="${esc(post.name)} — ${esc(post.type)} video" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}<div class="post-actions"><button class="post-profile-link" onclick="profile('${esc(post.creator_id)}')" aria-label="View creator profile">${esc(post.handle)}</button>${verificationBadge(post.reviewBadge)}${premiumMark(post.premium)}<div class="post-action-buttons"><a class="text-button post-email" href="${esc(postInquiryMailto(post))}" aria-label="Email about this post">Email</a><button class="btn" onclick="collaborate('${esc(post.creator_id)}')">Connect</button></div></div></article>`;
+  return `<article class="social-post" id="post-${esc(post.id)}" data-platform="${esc(post.type)}">${post.type==='Text'?`<div class="creator-text-post" style="padding:1.2rem;white-space:pre-wrap;overflow-wrap:anywhere">${creatorTextMarkup(post.url)}</div>`:post.type==='Web link'?`<div style="padding:1.2rem;overflow-wrap:anywhere"><small>Shared link</small><p><a href="${esc(post.url)}" target="_blank" rel="noopener noreferrer">${esc(post.url)}</a></p></div>`:post.type==='Direct video'?`<video class="post-video native-video" src="${esc(post.embed)}" playsinline preload="metadata" loop onloadedmetadata="prepareFeedVideo(this)" onpause="this.setAttribute('aria-label','Play video')" tabindex="0" role="button" aria-label="Play video" onclick="toggleFeedVideo(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFeedVideo(this)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></video><p class="video-error" hidden>This video could not be played. Use a public MP4 or WebM video link.</p>`:`<iframe class="post-video" src="${esc(post.embed)}" title="${esc(post.name)} — ${esc(post.type)} video" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}<div class="post-actions"><button class="post-profile-link" onclick="profile('${esc(post.creator_id)}')" aria-label="View creator profile">${esc(post.handle)}</button>${verificationBadge(post.reviewBadge)}${premiumMark(post.premium)}<div class="post-action-buttons"><button class="text-button" onclick="shareCreatorPost('${esc(post.id)}','${esc(post.handle)}')">Share</button><a class="text-button post-email" href="${esc(postInquiryMailto(post))}" aria-label="Email about this post">Email</a><button class="btn" onclick="collaborate('${esc(post.creator_id)}')">Connect</button></div></div></article>`;
 }
 
 home = async function() {
@@ -117,17 +125,17 @@ async function toggleFeedVideo(video) {
   document.querySelectorAll('video.native-video').forEach(other=>{if(other!==video){other.pause();other.setAttribute('aria-label','Play video')}});
   try{await video.play();video.setAttribute('aria-label','Pause video')}catch{toast('This video could not be played. Check that its link is public.')}
 }
-function openPost() {
-  if(!user) return accountEntry();
-  if(user.role!=='creator') return toast('Only creators can publish posts.');
-  if(user.status!=='approved') return toast('This account is not active.');
-  modal(`<h2>Create a post</h2><form id="new-post"><label for="post-platform">Platform</label><select id="post-platform" name="platform">${['Direct video','Instagram','YouTube','Facebook','Google Drive'].map(p=>`<option>${p}</option>`).join('')}</select><label for="post-url">Video link</label><input id="post-url" name="url" type="url" required placeholder="https://"><p class="tiny">Direct video: use a public .mp4 or .webm URL for tap-to-play without provider branding. Instagram, YouTube, Facebook and Drive links use their official players and may show provider controls. Only share authorized content.</p><p class="error" id="form-error" role="alert"></p><button class="btn" type="submit">Post</button></form>`);
-  $('#new-post').onsubmit=async event=>{
-    event.preventDefault();
-    const button=event.target.querySelector('button');button.disabled=true;
-    try { await api('/posts',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});closeModal();toast('Posted to your profile and feed.');if(location.hash==='#dashboard') await dashboard();else await home(); }
-    catch(error) { $('#form-error').textContent=error.message;button.disabled=false; }
-  };
+function openPost(){
+ if(!user)return accountEntry();
+ if(user.role!=='creator'||user.status!=='approved')return toast('An active creator account is required.');
+ modal(`<div class="eyebrow">CREATOR POST</div><h2>Create a post</h2><form id="new-post"><label for="post-platform">Post type</label><select id="post-platform" name="platform">${['Text','Web link','Direct video','Instagram','YouTube','Facebook','Google Drive'].map(p=>`<option>${p}</option>`).join('')}</select><div id="post-text-field"><label for="post-text">What would you like to share?</label><textarea id="post-text" name="text" maxlength="2000" required rows="5" placeholder="Write a post…"></textarea></div><div id="post-link-field" hidden><label for="post-url">Link</label><input id="post-url" name="url" type="url" placeholder="https://"></div><p class="tiny" id="post-hint"></p><p class="error" id="form-error" role="alert"></p><button class="btn" type="submit">Publish</button></form>`);
+ const change=()=>{const type=$('#post-platform').value,isText=type==='Text';$('#post-text-field').hidden=!isText;$('#post-text').required=isText;$('#post-link-field').hidden=isText;$('#post-url').required=!isText;$('#post-hint').textContent=isText?'Your post appears on your profile and in the feed.':type==='Web link'?'Share any public HTTPS link, including X or Instagram.':'Share an authorized video link from the selected platform.'};
+ $('#post-platform').onchange=change;change();
+ $('#new-post').onsubmit=async event=>{
+  event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
+  try{await api('/posts',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});closeModal();toast('Posted to your profile and feed.');if(location.hash==='#dashboard')await dashboard();else await home()}
+  catch(error){$('#form-error').textContent=error.message;button.disabled=false}
+ };
 }
 
 dashboard = async function() {
