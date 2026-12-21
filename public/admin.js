@@ -47,6 +47,7 @@ function adminUserDetail(id){
 function adminEditCreator(u){
  modal(`<div class="eyebrow">INFLUENCER PROFILE</div><h2>Edit profile</h2><form id="admin-edit-form" class="managed-form">
  <label>Name</label><input name="name" required maxlength="120" value="${esc(u.name)}">
+ <label>CreoMela username</label><input name="username" required maxlength="30" value="${esc(u.handle||'')}" autocomplete="off">
  <label>Instagram ID or profile link</label><input name="instagram" required value="${esc(u.profile.instagramUrl||u.handle)}">
  <label>Email (optional)</label><input name="email" type="email" value="${esc(u.email||'')}">
  <label>Mobile (optional)</label><input name="phone" type="tel" value="${esc(u.profile.phone||'')}">
@@ -58,7 +59,8 @@ function adminEditCreator(u){
  <label>Confirm new password</label><span class="admin-password-field"><input name="confirmPassword" type="password" minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
  <p class="tiny">Changing the email disconnects the previous Google login and signs the creator out.</p>
  <p class="error" id="managed-edit-error" role="alert"></p><button class="btn" type="submit">Save changes</button></form>`,true);
- $('#admin-edit-form').onsubmit=async event=>{event.preventDefault();const b=event.target.querySelector('button');b.disabled=true;try{
+ bindUsernameSuggestions($('#admin-edit-form [name=username]'),u.handle);
+ $('#admin-edit-form').onsubmit=async event=>{event.preventDefault();const b=event.target.querySelector('[type=submit]');b.disabled=true;try{
   await api('/admin/creators/'+encodeURIComponent(u.id),{method:'PATCH',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
   adminData=await api('/admin/data');adminUserDetail(u.id);toast('Profile updated.');
  }catch(error){$('#managed-edit-error').textContent=error.message;b.disabled=false}};
@@ -176,13 +178,15 @@ function renderAdminLeads(){
 function adminCreateProfile(){
  $('#admin-content').innerHTML=`<section class="admin-panel settings-panel"><h2>Create influencer</h2><p>Create an influencer ID and share their login details securely.</p>
  <form id="admin-create-form"><label for="new-creator-name">Influencer name</label><input id="new-creator-name" name="name" required maxlength="120" autocomplete="off">
+ <label for="new-creator-username">CreoMela username</label><input id="new-creator-username" name="username" required maxlength="30" autocomplete="off" placeholder="creator_name">
  <label for="new-creator-instagram">Instagram ID</label><input id="new-creator-instagram" name="instagram" required maxlength="300" placeholder="@creator">
  <label for="new-creator-email">Email (optional)</label><input id="new-creator-email" name="email" type="email" maxlength="254" autocomplete="off">
  <label for="new-creator-phone">Mobile (optional)</label><input id="new-creator-phone" name="phone" type="tel" maxlength="25">
  <label for="new-creator-password">Password</label><span class="admin-password-field"><input id="new-creator-password" name="password" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
  <label for="new-creator-confirm">Confirm password</label><span class="admin-password-field"><input id="new-creator-confirm" name="confirmPassword" type="password" required minlength="10" maxlength="72" autocomplete="new-password"><button type="button" class="admin-password-toggle" aria-label="Show password" aria-pressed="false" onclick="toggleAdminPassword(this)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="m4 4 16 16"/></svg></button></span>
  <p class="error" id="create-profile-error" role="alert"></p><button class="btn" type="submit">Create ID</button></form><p id="create-profile-result" role="status"></p></section>`;
- $('#admin-create-form').onsubmit=async event=>{event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;$('#create-profile-error').textContent='';$('#create-profile-result').textContent='';try{
+ bindUsernameSuggestions($('#new-creator-username'));
+ $('#admin-create-form').onsubmit=async event=>{event.preventDefault();const button=event.target.querySelector('[type=submit]');button.disabled=true;$('#create-profile-error').textContent='';$('#create-profile-result').textContent='';try{
   const result=await api('/admin/creators',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
   event.target.reset();const output=$('#create-profile-result');output.textContent='Created @'+result.username+' · Bio link ';
   const link=document.createElement('a');link.href=result.bioPath;link.textContent=location.origin+result.bioPath;link.target='_blank';link.rel='noopener';output.append(link);
