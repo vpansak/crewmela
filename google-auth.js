@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const {
   OAuth2Client
 } = require('google-auth-library');
+const authoritative=identity=>identity?.email_verified===true&&(/@gmail\.com$/i.test(identity.email||'')||!!identity.hd);
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 async function installGoogleAuth(app, db, {
   createSession,
@@ -105,10 +106,10 @@ async function installGoogleAuth(app, db, {
       const parts=state.role.split(':'),intent=parts.length===2?parts[0]:'',accountRole=parts.at(-1);
       if(adminFlow) {
         adminFlow=true;
-        if(!adminEmailAllowed(email))return fail('not-registered');
+        if(!adminEmailAllowed(email)||!authoritative(identity))return fail('not-registered');
         let administrator=await db.prepare('SELECT * FROM users WHERE lower(email)=?').get(email);
         if(administrator && ['blocked','rejected'].includes(administrator.status))return fail('inactive-account');
-        if(linked && administrator && linked.id!==administrator.id)return fail('not-registered');
+        if(linked && (!administrator||linked.id!==administrator.id))return fail('not-registered');
         if(!administrator){
           const uid=crypto.randomUUID();
           await db.transaction(async()=>{
@@ -117,50 +118,64 @@ async function installGoogleAuth(app, db, {
           });
           administrator=await db.prepare('SELECT * FROM users WHERE id=?').get(uid);
         }
+        const security=require('./email-security');
+        if(!await security.hasProof(db,administrator.id,email)||!linked){
+          await db.transaction(async()=>{
+            const d=JSON.parse(administrator.details||'{}');
+            if(!await security.hasProof(db,administrator.id,email))await security.clearUnverifiedCredentials(db,administrator);
+            if(!await db.prepare("SELECT user_id FROM oauth_identities WHERE provider='google' AND subject=?").get(identity.sub))
+              await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub,administrator.id);
+            await security.markVerified(db,administrator.id,email);
+            await db.prepare('UPDATE users SET details=? WHERE id=?').run(JSON.stringify({...d,emailVerified:true}),administrator.id);
+          });
+        }
         await createSession(req,res,administrator.id,{adminIdentity:{email,subject:identity.sub}});
         return res.redirect('/admin');
       }
       const existing=linked||await db.prepare('SELECT * FROM users WHERE lower(email)=?').get(email);
-      if(intent==='signup' && existing && ['creator','brand'].includes(existing.role))return fail(existing.role==='creator'?'registered-creator':'registered-business');
-      if(intent==='login' && existing?.role==='brand')return fail('business-account');
-      let user = linked;
-      if(intent && existing?.role==='admin'){
-        if(['blocked','rejected'].includes(existing.status))return fail('inactive-account');
-        const details={...JSON.parse(existing.details||'{}'),authProvider:'google',emailVerified:true,onboardingRequired:true};
+      if(existing?.role==='admin'||adminEmailAllowed(email))return fail('account-exists');
+      if(existing&&['blocked','rejected'].includes(existing.status))return fail('inactive-account');
+      if(intent==='signup'&&existing)return fail(existing.role==='creator'?'registered-creator':'registered-business');
+      if(existing&&existing.role!==accountRole)return fail('account-exists');
+      let user=linked;
+      if(state.link_user_id){
+        const local=await db.prepare('SELECT * FROM users WHERE id=?').get(state.link_user_id);
+        if(!local||local.role!==accountRole||['blocked','rejected'].includes(local.status)||String(local.email||'').toLowerCase()!==email||linked&&linked.id!==local.id)return fail('link-conflict');
+        if(!linked)await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub,local.id);
+        user=local;
+      }else if(!linked&&existing){
+        if(intent!=='login'||!authoritative(identity))return fail('account-exists');
         await db.transaction(async()=>{
-          await db.prepare("UPDATE users SET name=?,role='creator',details=? WHERE id=?").run(String(identity.name||existing.name).slice(0,120),JSON.stringify(details),existing.id);
-          if(!await db.prepare('SELECT id FROM creator_profiles WHERE id=?').get(existing.id))await db.prepare("INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about) VALUES(?,?,'','Lifestyle',0,0,0,0,'')").run(existing.id,'creator_'+existing.id.replaceAll('-','').slice(0,12));
-          if(!linked)await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub,existing.id);
+          const details=JSON.parse(existing.details||'{}');
+          if(!await require('./email-security').hasProof(db,existing.id,email))await require('./email-security').clearUnverifiedCredentials(db,existing);
+          await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub,existing.id);
+          await require('./email-security').markVerified(db,existing.id,email);
+          await db.prepare('UPDATE users SET details=? WHERE id=?').run(JSON.stringify({...details,emailVerified:true}),existing.id);
         });
-        user=await db.prepare('SELECT * FROM users WHERE id=?').get(existing.id);
-      }else if(intent==='login' && !linked && existing){
-        if(['blocked','rejected'].includes(existing.status))return fail('inactive-account');
-        // Explicit Google-only login proves control of the registered email before migration.
-        await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub,existing.id);user=existing;
-      }
-      if (state.link_user_id) {
-        const local = await db.prepare('SELECT * FROM users WHERE id=?').get(state.link_user_id);
-        if (!local || ['blocked', 'rejected'].includes(local.status) || local.email.toLowerCase() !== email || linked && linked.id !== local.id) return fail('link-conflict');
-        if (!linked) await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub, local.id);
-        user = local;
-      } else if (!user) {
-        // Never silently link a password account solely by its matching email.
-        if (await db.prepare('SELECT id FROM users WHERE lower(email)=?').get(email)) return fail('account-exists');
-        const uid = crypto.randomUUID();
-        const name = String(identity.name || email.split('@')[0]).slice(0, 120);
-        await db.transaction(async () => {
-          await db.prepare("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,NULL,?,'approved',?)").run(uid, name, email, accountRole, JSON.stringify({
-            authProvider: 'google',
-            emailVerified: true,
-            onboardingRequired: true
-          }));
-          if (accountRole === 'creator') await db.prepare("INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about) VALUES(?,?,'','Lifestyle',0,0,0,0,'')").run(uid, 'creator_' + uid.replaceAll('-', '').slice(0, 12));else await db.prepare("INSERT INTO business_profiles VALUES(?,'','','')").run(uid);
-          await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub, uid);
-          await db.prepare('INSERT INTO notifications(id,user_id,message) VALUES(?,?,?)').run(crypto.randomUUID(), uid, 'Google account connected. Your account is ready to use.');
-          for (const admin of await db.prepare("SELECT id FROM users WHERE role='admin'").all()) await db.prepare('INSERT INTO notifications(id,user_id,message) VALUES(?,?,?)').run(crypto.randomUUID(), admin.id, `New ${accountRole} Google registration: ${name}. Account active.`);
+        user=existing;
+      }else if(!user){
+        const uid=crypto.randomUUID(),name=String(identity.name||email.split('@')[0]).slice(0,120);
+        await db.transaction(async()=>{
+          await db.prepare("INSERT INTO users(id,name,email,password,role,status,details) VALUES(?,?,?,NULL,?,'approved',?)").run(uid,name,email,accountRole,JSON.stringify({authProvider:'google',emailVerified:authoritative(identity),onboardingRequired:true}));
+          if(accountRole==='creator')await db.prepare("INSERT INTO creator_profiles(id,handle,city,category,followers,views,rating,engagement,about) VALUES(?,?,'','Lifestyle',0,0,0,0,'')").run(uid,'creator_'+uid.replaceAll('-','').slice(0,12));
+          else await db.prepare("INSERT INTO business_profiles VALUES(?,'','','')").run(uid);
+          await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub,uid);
+          if(authoritative(identity))await require('./email-security').markVerified(db,uid,email);
         });
-        user = await db.prepare('SELECT * FROM users WHERE id=?').get(uid);
+        user=await db.prepare('SELECT * FROM users WHERE id=?').get(uid);
       }
+      const bound=user&&await db.prepare('SELECT value FROM platform_settings WHERE key=?').get('google-bound:'+user.id);
+      if(linked&&!state.link_user_id&&bound?.value!==identity.sub&&!await require('./email-security').hasProof(db,user.id,user.email)){
+        if(!authoritative(identity)||String(user.email||'').toLowerCase()!==email)return fail('account-exists');
+        await db.transaction(async()=>{
+          const security=require('./email-security');
+          await security.clearUnverifiedCredentials(db,user);
+          await db.prepare("INSERT INTO oauth_identities VALUES('google',?,?)").run(identity.sub,user.id);
+          await security.markVerified(db,user.id,email);
+          const d=JSON.parse(user.details||'{}');await db.prepare('UPDATE users SET details=? WHERE id=?').run(JSON.stringify({...d,emailVerified:true}),user.id);
+        });
+      }
+      await db.prepare('INSERT INTO platform_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('google-bound:'+user.id,identity.sub);
       if (['blocked', 'rejected'].includes(user.status)) return fail('inactive-account');
       user = await require('./account-access').approvePendingAccount(db, user);
       await createSession(req, res, user.id);
