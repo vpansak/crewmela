@@ -76,7 +76,8 @@ async function loadManagedPosts(id){
  const list=$('#admin-post-list');if(!list||list.dataset.creator!==id)return;
  try{
   const posts=await api('/admin/creators/'+encodeURIComponent(id)+'/posts');if(!list.isConnected)return;
-  list.innerHTML=posts.length?posts.map(p=>`<article class="managed-post"><div class="managed-post-info">${managedPostThumbnail(p)}<div><b>${esc(p.type)}</b><br>${/^https:\/\//i.test(p.url)?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Open original ↗</a>`:''}</div></div><button class="btn secondary" data-edit-post="${esc(p.id)}">Edit link</button><button class="btn secondary" data-delete-post="${esc(p.id)}">Delete</button></article>`).join(''):'<p>No posts yet.</p>';
+  list.innerHTML=posts.length?posts.map(p=>`<article class="managed-post"><div class="managed-post-info">${managedPostThumbnail(p)}<div><b>${esc(p.type)}</b><br>${/^https:\/\//i.test(p.url)?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Open original ↗</a>`:''}</div></div><button class="btn secondary" data-thumb-post="${esc(p.id)}">Upload thumbnail</button><button class="btn secondary" data-edit-post="${esc(p.id)}">Edit link</button><button class="btn secondary" data-delete-post="${esc(p.id)}">Delete</button></article>`).join(''):'<p>No posts yet.</p>';
+  list.querySelectorAll('[data-thumb-post]').forEach(b=>b.onclick=()=>uploadPostThumbnail(id,b.dataset.thumbPost));
   list.querySelectorAll('[data-edit-post]').forEach(b=>b.onclick=()=>adminPostForm(id,posts.find(p=>p.id===b.dataset.editPost)));
   list.querySelectorAll('[data-delete-post]').forEach(b=>b.onclick=async()=>{
    if(!confirm('Delete this post?'))return;b.disabled=true;
@@ -226,6 +227,7 @@ function adminCreateProfile(){
 }
 
 function managedPostThumbnail(post){
+ if(post.thumbnail)return '<span class="managed-thumb"><img src="'+esc(post.thumbnail)+'" alt="Post thumbnail" loading="lazy"></span>';
  let url;try{url=new URL(post.url);if(url.protocol!=='https:'||url.username||url.password||url.port)throw Error()}catch{return '<span class="managed-thumb managed-thumb-empty" aria-label="Preview unavailable">▷</span>'}
  const host=url.hostname.replace(/^www\./,'').toLowerCase();
  let media='';
@@ -237,7 +239,8 @@ function managedPostThumbnail(post){
  }else{
   let embed='';
   if(post.type==='Instagram'&&host==='instagram.com'){
-   return '<span class="managed-thumb managed-thumb-empty" aria-label="Instagram post">'+instagramPreviewIcon()+'</span>';
+   const m=url.pathname.match(/^\/(reel|p|tv)\/([\w-]+)\/?$/);
+   if(m)media='<iframe src="https://www.instagram.com/'+m[1]+'/'+m[2]+'/embed/" title="Instagram preview" loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="strict-origin-when-cross-origin"></iframe>';
   }else if(post.type==='Google Drive'&&host==='drive.google.com'){
    const id=url.pathname.match(/^\/file\/d\/([\w-]+)/)?.[1]||url.searchParams.get('id');
    if(/^[\w-]{10,}$/.test(id||''))embed='https://drive.google.com/file/d/'+id+'/preview';
@@ -298,4 +301,18 @@ async function adminVerification(){
   content.querySelectorAll('[data-review-approve]').forEach(b=>b.onclick=()=>decide(Number(b.dataset.reviewApprove),'approved'));
   content.querySelectorAll('[data-review-reject]').forEach(b=>b.onclick=()=>decide(Number(b.dataset.reviewReject),'rejected'));
  }catch(e){content.textContent=e.message}
+}
+
+function uploadPostThumbnail(creatorId,postId){
+ const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';
+ input.onchange=async()=>{
+  if(!input.files[0])return;
+  const data=new FormData();data.append('photo',input.files[0]);
+  try{
+   const response=await fetch('/api/admin/creators/'+encodeURIComponent(creatorId)+'/posts/'+encodeURIComponent(postId)+'/thumbnail',{method:'POST',body:data});
+   if(!response.ok){let message='Thumbnail upload failed.';try{message=(await response.json()).error||message}catch{}throw Error(message)}
+   await loadManagedPosts(creatorId);toast('Thumbnail saved.');
+  }catch(error){const el=$('#admin-post-error');if(el)el.textContent=error.message}
+ };
+ input.click();
 }
