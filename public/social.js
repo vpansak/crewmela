@@ -1,3 +1,26 @@
+// Instagram embeds can fail even when the original post is viewable.
+// Keep the original link available outside the cross-origin frame.
+function instagramPreviewIcon(){
+ return '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>';
+}
+function instagramPreview(post){
+ let src='',original='';
+ try{
+  const u=new URL(post.url);
+  const m=u.pathname.match(/^\/(p|reel|tv)\/([\w-]+)\/?$/);
+  if(u.protocol!=='https:'||!['instagram.com','www.instagram.com'].includes(u.hostname)||u.username||u.password||u.port||!m)throw Error();
+  original='https://www.instagram.com/'+m[1]+'/'+m[2]+'/';
+  src=original+'embed/';
+ }catch{return '<p>Instagram preview unavailable.</p>'}
+ return `<div class="instagram-preview"><div style="display:flex;align-items:center;gap:12px;padding:16px;flex-wrap:wrap">${instagramPreviewIcon()}<span>Instagram post</span><button type="button" class="btn secondary" data-instagram-embed="${esc(src)}" onclick="loadInstagramPreview(this)">Load preview</button><a href="${esc(original)}" target="_blank" rel="noopener noreferrer">Open on Instagram ↗</a></div></div>`;
+}
+function loadInstagramPreview(button){
+ const src=button.dataset.instagramEmbed;
+ if(!/^https:\/\/www\.instagram\.com\/(p|reel|tv)\/[\w-]+\/embed\/$/.test(src))return;
+ const frame=document.createElement('iframe');
+ frame.src=src;frame.title='Instagram post preview';frame.loading='lazy';frame.referrerPolicy='strict-origin-when-cross-origin';frame.style.cssText='width:100%;height:500px;border:0';
+ button.closest('.instagram-preview').append(frame);button.remove();
+}
 // Link-based feed. Media stays with its original provider.
 const marketplaceHome = home;
 const marketplaceRegister = register;
@@ -79,7 +102,7 @@ function creatorTextMarkup(value){
  return String(value||'').split(/(https:\/\/[^\s<>]+)/g).map(part=>/^https:\/\//i.test(part)?`<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>`:esc(part)).join('');
 }
 function feedPost(post) {
-  return `<article class="social-post" id="post-${esc(post.id)}" data-platform="${esc(post.type)}">${post.type==='Text'?`<div class="creator-text-post" style="padding:1.2rem;white-space:pre-wrap;overflow-wrap:anywhere">${creatorTextMarkup(post.url)}</div>`:post.type==='Web link'?`<div style="padding:1.2rem;overflow-wrap:anywhere"><small>Shared link</small><p><a href="${esc(post.url)}" target="_blank" rel="noopener noreferrer">${esc(post.url)}</a></p></div>`:post.type==='Direct video'?`<video class="post-video native-video" src="${esc(post.embed)}" playsinline preload="metadata" loop onloadedmetadata="prepareFeedVideo(this)" onpause="this.setAttribute('aria-label','Play video')" tabindex="0" role="button" aria-label="Play video" onclick="toggleFeedVideo(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFeedVideo(this)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></video><p class="video-error" hidden>This video could not be played. Use a public MP4 or WebM video link.</p>`:`<iframe class="post-video" src="${esc(post.embed)}" title="${esc(post.name)} — ${esc(post.type)} video" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${post.type==='Instagram'?`<p><a href="${esc(post.url)}" target="_blank" rel="noopener noreferrer">Open on Instagram ↗</a> · If unavailable, the post may be private or removed.</p>`:''} `}<div class="post-actions"><button class="post-profile-link" onclick="profile('${esc(post.creator_id)}')" aria-label="View creator profile">${esc(post.handle)}</button>${verificationBadge(post.reviewBadge)}${premiumMark(post.premium)}<div class="post-action-buttons"><button class="text-button" onclick="shareCreatorPost('${esc(post.id)}','${esc(post.handle)}')">Share</button><a class="text-button post-email" href="${esc(postInquiryMailto(post))}" aria-label="Email about this post">Email</a><button class="btn" onclick="collaborate('${esc(post.creator_id)}')">Connect</button></div></div></article>`;
+  return `<article class="social-post" id="post-${esc(post.id)}" data-platform="${esc(post.type)}">${post.type==='Text'?`<div class="creator-text-post" style="padding:1.2rem;white-space:pre-wrap;overflow-wrap:anywhere">${creatorTextMarkup(post.url)}</div>`:post.type==='Web link'?`<div style="padding:1.2rem;overflow-wrap:anywhere"><small>Shared link</small><p><a href="${esc(post.url)}" target="_blank" rel="noopener noreferrer">${esc(post.url)}</a></p></div>`:post.type==='Instagram'?instagramPreview(post):post.type==='Direct video'?`<video class="post-video native-video" src="${esc(post.embed)}" playsinline preload="metadata" loop onloadedmetadata="prepareFeedVideo(this)" onpause="this.setAttribute('aria-label','Play video')" tabindex="0" role="button" aria-label="Play video" onclick="toggleFeedVideo(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFeedVideo(this)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"></video><p class="video-error" hidden>This video could not be played. Use a public MP4 or WebM video link.</p>`:`<iframe class="post-video" src="${esc(post.embed)}" title="${esc(post.name)} — ${esc(post.type)} video" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${post.type==='Instagram'?`<p><a href="${esc(post.url)}" target="_blank" rel="noopener noreferrer">Open on Instagram ↗</a> · If unavailable, the post may be private or removed.</p>`:''} `}<div class="post-actions"><button class="post-profile-link" onclick="profile('${esc(post.creator_id)}')" aria-label="View creator profile">${esc(post.handle)}</button>${verificationBadge(post.reviewBadge)}${premiumMark(post.premium)}<div class="post-action-buttons"><button class="text-button" onclick="shareCreatorPost('${esc(post.id)}','${esc(post.handle)}')">Share</button><a class="text-button post-email" href="${esc(postInquiryMailto(post))}" aria-label="Email about this post">Email</a><button class="btn" onclick="collaborate('${esc(post.creator_id)}')">Connect</button></div></div></article>`;
 }
 
 home = async function() {
