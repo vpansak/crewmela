@@ -115,6 +115,7 @@ async function createApp() {
   require('./premium').installPremium(app,db,auth);
   await require('./onboarding').installOnboarding(app, db, auth);
   require('./profile-photo').installProfilePhotos(app, db, auth);
+  require('./post-thumbnails').installPostThumbnails(app, db, auth);
   require('./creator-links').installCreatorLinks(app, db, auth);
   const createSession = async (req, res, userId, options={}) => {
     await require('./account-access').approvePendingAccount(db, await one('SELECT id,status FROM users WHERE id=?', userId));
@@ -220,8 +221,13 @@ async function createApp() {
     const reviewBadges=await require('./verification').badgeMap(db),premiumCreators=await require('./premium').premiumMap(db);
     rows = rows.filter(c=>!JSON.parse(c.details || '{}').onboardingRequired).map(c=>{
       const {details,...profile}=c;const location=JSON.parse(details || '{}');
-      return {...profile,reviewBadge:reviewBadges[profile.id]||null,premium:!!premiumCreators[profile.id],image:require('./profile-photo').photoUrl(profile.id,location,profile.image),country:location.country || '',state:location.state || ''};
+      return {...profile,reviewBadge:reviewBadges[profile.id]||null,premium:!!premiumCreators[profile.id],image:require('./profile-photo').photoUrl(profile.id,location,profile.image),country:location.country || '',state:location.state || '',instagramUsername:(()=>{try{return require('./instagram-profile').instagramProfile(location.instagramUrl).handle}catch{return ''}})()};
     }).filter(c=>(!req.query.country || c.country===req.query.country) && (!req.query.state || c.state===req.query.state));
+    if(req.query.search==='1'){
+      const terms=term.split(/\s+/).filter(Boolean).map(t=>t.replace(/^@/,''));
+      rows=rows.filter(c=>(!req.query.category||c.category===req.query.category)&&terms.every(t=>[c.name,c.handle,c.instagramUsername].join(' ').toLowerCase().includes(t)));
+      rows.sort((a,b)=>a.name.localeCompare(b.name));return res.json(rows);
+    }
     if(suggest){rows=rows.filter(c=>c.handle.toLowerCase().startsWith(term)||c.name.toLowerCase().split(/\s+/).some(word=>word.startsWith(term)));rows.sort((a,b)=>a.name.localeCompare(b.name));return res.json(rows.slice(0,30))}
     const s = String(req.query.q || '').toLowerCase();
     rows = rows.filter(c => s.split(/\s+/).filter(t => !['in', 'creator', 'creators', 'a', 'the', 'and'].includes(t)).every(t => [c.name, c.handle, c.city, c.category, c.about].join(' ').toLowerCase().includes(t)) && (!req.query.category || c.category === req.query.category) && (!req.query.city || c.city === req.query.city) && (!req.query.available || c.available));
@@ -349,6 +355,7 @@ async function createApp() {
   app.get('/api/posts', async (req, res) => {
     const rows = await q("SELECT p.*,c.handle,c.image,c.category,c.rating,u.name,u.details FROM portfolio_items p JOIN users u ON u.id=p.creator_id JOIN creator_profiles c ON c.id=u.id WHERE u.status='approved' ORDER BY p.id DESC");
     const posts = [];
+    const thumbKeys=new Set((await db.prepare("SELECT key FROM platform_settings WHERE key LIKE 'post-thumbnail:%'").all()).map(r=>r.key));
     const reviewBadges=await require('./verification').badgeMap(db),premiumCreators=await require('./premium').premiumMap(db);
     for (const item of rows) {
       if (req.query.creator && item.creator_id !== req.query.creator) continue;
@@ -356,7 +363,7 @@ async function createApp() {
       if(JSON.parse(details || '{}').onboardingRequired)continue;
       let instagramUrl = '';
       try { instagramUrl = require('./instagram-profile').instagramProfile(JSON.parse(details || '{}').instagramUrl).instagramUrl; } catch {}
-      try { posts.push({...publicPost,reviewBadge:reviewBadges[item.creator_id]||null,premium:!!premiumCreators[item.creator_id],instagramUrl,image:require('./profile-photo').photoUrl(item.creator_id,details,item.image),embed:['Text','Web link'].includes(item.type)?null:require('./post-links').videoEmbed(item.type,item.url)}); } catch {}
+      try { posts.push({...publicPost,thumbnail:thumbKeys.has('post-thumbnail:'+item.id)?require('./post-thumbnails').thumbnailUrl(item.id):null,reviewBadge:reviewBadges[item.creator_id]||null,premium:!!premiumCreators[item.creator_id],instagramUrl,image:require('./profile-photo').photoUrl(item.creator_id,details,item.image),embed:['Text','Web link'].includes(item.type)?null:require('./post-links').videoEmbed(item.type,item.url)}); } catch {}
     }
     res.json(req.query.creator ? posts : posts.slice(0,100));
   });

@@ -184,19 +184,18 @@ let searchAbort=null,searchDebounce=null;
 async function searchScreen() {
   searchAbort?.abort();clearTimeout(searchDebounce);
   const categoryBrowse=discoverySource==='category';
-  $('#app').innerHTML=header()+`<main class="social-feed"><h1>${categoryBrowse?esc(category||'Category'):'Search'}</h1><form id="search-form"><label for="search" class="sr-only">Search creators</label><input id="search" type="search" autocomplete="off" placeholder="Search by name or username" value="${esc(query)}" aria-controls="feed"></form><p id="results" aria-live="polite">${categoryBrowse?'Finding creators…':'Type a name or username to find creators.'}</p><div id="feed" class="grid"></div></main>`+footer();
+  $('#app').innerHTML=header()+`<main class="social-feed"><h1>${categoryBrowse?esc(category||'Category'):'Search'}</h1><form id="search-form"><label for="search" class="sr-only">Search creators</label><input id="search" type="search" autocomplete="off" placeholder="Search by name, username or Instagram ID" value="${esc(query)}" aria-controls="feed"></form><p id="results" aria-live="polite">${categoryBrowse?'Finding creators…':'Search by name, username or Instagram ID.'}</p><div id="feed" class="grid"></div></main>`+footer();
   let generation=0;
   const draw=async()=>{
     const term=$('#search')?.value.trim()||'';query=term;const current=++generation;
     searchAbort?.abort();
-    if(!term&&!categoryBrowse){$('#results').textContent='Type a name or username to find creators.';$('#feed').innerHTML='';return}
-    const params=new URLSearchParams({q:term,...(categoryBrowse?{category}: {suggest:'1'})});
+    const params=new URLSearchParams({q:term,search:'1',...(categoryBrowse?{category}:{})});
     searchAbort=new AbortController();
-    try{const rows=await api('/creators?'+params,{signal:searchAbort.signal});if(current!==generation||!$('#feed')||location.hash!=='#explore')return;creators=rows;$('#results').textContent=rows.length+(rows.length===1?' creator':' creators');$('#feed').innerHTML=rows.length?rows.map(card).join(''):'<div class="empty"><b>No matching creators.</b>Try another name or username.</div>'}catch(error){if(error.name!=='AbortError'&&current===generation&&$('#results'))$('#results').textContent='Search is unavailable. Please try again.'}
+    try{const rows=await api('/creators?'+params,{signal:searchAbort.signal});if(current!==generation||!$('#feed')||location.hash!=='#explore')return;creators=rows;$('#results').textContent=rows.length+(rows.length===1?' creator':' creators');$('#feed').innerHTML=rows.length?rows.map(card).join(''):'<div class="empty"><b>No matching creators.</b>Try another name, username or Instagram ID.</div>'}catch(error){if(error.name!=='AbortError'&&current===generation&&$('#results'))$('#results').textContent='Search is unavailable. Please try again.'}
   };
-  $('#search').oninput=()=>{clearTimeout(searchDebounce);searchAbort?.abort();generation++;if(!$('#search').value.trim()&&!categoryBrowse){query='';$('#results').textContent='Type a name or username to find creators.';$('#feed').innerHTML='';return}searchDebounce=setTimeout(draw,180)};
+  $('#search').oninput=()=>{clearTimeout(searchDebounce);searchAbort?.abort();generation++;searchDebounce=setTimeout(draw,180)};
   $('#search-form').onsubmit=event=>{event.preventDefault();clearTimeout(searchDebounce);draw()};
-  if(categoryBrowse||query)await draw();
+  await draw();
 }
 
 async function copyCreatorLink() {
@@ -305,7 +304,7 @@ function openCreatorPost(index){
 }
 function creatorPostTile(post,index){
  let thumbnail='';if(post.type==='YouTube'){try{const id=new URL(post.embed).pathname.split('/').pop();if(/^[A-Za-z0-9_-]{11}$/.test(id))thumbnail='https://i.ytimg.com/vi/'+id+'/hqdefault.jpg'}catch{}}
- const preview=post.type==='Instagram'?`<div style="height:100%;display:grid;place-items:center">${instagramPreviewIcon()}</div>`:['Text','Web link'].includes(post.type)?`<div style="padding:1rem;overflow:hidden;overflow-wrap:anywhere">${esc(post.url)}</div>`:thumbnail?`<img src="${esc(thumbnail)}" alt="" loading="lazy" onerror="this.hidden=true">`:post.type==='Direct video'?`<video src="${esc(post.embed)}" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true"></video>`:`<iframe src="${esc(post.embed)}" title="Post preview" loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+ const preview=post.thumbnail?`<img src="${esc(post.thumbnail)}" alt="Post thumbnail" loading="lazy">`:['Text','Web link'].includes(post.type)?`<div style="padding:1rem;overflow:hidden;overflow-wrap:anywhere">${esc(post.url)}</div>`:thumbnail?`<img src="${esc(thumbnail)}" alt="" loading="lazy" onerror="this.hidden=true">`:post.type==='Direct video'?`<video src="${esc(post.embed)}" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true"></video>`:`<iframe src="${esc(post.embed)}" title="Post preview" loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
  return `<div class="creator-post-tile">${preview}<button type="button" onclick="openCreatorPost(${index})" aria-label="Open post ${index+1} by ${esc(post.name)}"><span aria-hidden="true">▷</span></button></div>`;
 }
 async function creatorPostsPage(uid){
