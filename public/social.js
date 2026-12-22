@@ -12,7 +12,7 @@ function instagramPreview(post){
   original='https://www.instagram.com/'+m[1]+'/'+m[2]+'/';
   src=original+'embed/';
  }catch{return '<p>Instagram preview unavailable.</p>'}
- return `<div class="instagram-preview"><div style="display:flex;align-items:center;gap:12px;padding:16px;flex-wrap:wrap">${instagramPreviewIcon()}<span>Instagram post</span><button type="button" class="btn secondary" data-instagram-embed="${esc(src)}" onclick="loadInstagramPreview(this)">Load preview</button><a href="${esc(original)}" target="_blank" rel="noopener noreferrer">Open on Instagram ↗</a></div></div>`;
+ return `<div class="instagram-preview">${post.thumbnail?`<a href="${esc(original)}" target="_blank" rel="noopener noreferrer"><img src="${esc(post.thumbnail)}" alt="Instagram post thumbnail" style="display:block;width:100%;max-height:520px;object-fit:contain"></a>`:`<iframe class="post-video" src="${esc(src)}" title="Instagram post preview" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}<p><a href="${esc(original)}" target="_blank" rel="noopener noreferrer">Open on Instagram ↗</a></p></div>`;
 }
 function loadInstagramPreview(button){
  const src=button.dataset.instagramEmbed;
