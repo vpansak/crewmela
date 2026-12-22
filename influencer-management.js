@@ -93,7 +93,8 @@ function installInfluencerManagement(app,db,auth,{validateCreator,validPassword,
  app.get('/api/admin/creators/:id/posts',auth(['admin']),async(req,res)=>{
   if(!await getCreator(req.params.id))return res.sendStatus(404);
   const posts=await db.prepare('SELECT id,url,type FROM portfolio_items WHERE creator_id=? ORDER BY id DESC').all(req.params.id);
-  res.json(posts);
+  const keys=new Set((await db.prepare("SELECT key FROM platform_settings WHERE key LIKE 'post-thumbnail:%'").all()).map(r=>r.key));
+  res.json(posts.map(p=>({...p,thumbnail:keys.has('post-thumbnail:'+p.id)?require('./post-thumbnails').thumbnailUrl(p.id):null})));
  });
  app.post('/api/admin/creators/:id/posts',auth(['admin']),async(req,res)=>{
   if(!await getCreator(req.params.id))return res.sendStatus(404);
@@ -113,6 +114,7 @@ function installInfluencerManagement(app,db,auth,{validateCreator,validPassword,
  app.delete('/api/admin/creators/:id/posts/:postId',auth(['admin']),async(req,res)=>{
   const result=await db.prepare('DELETE FROM portfolio_items WHERE id=? AND creator_id=?').run(req.params.postId,req.params.id);
   if(!result.changes)return res.sendStatus(404);
+  await db.prepare('DELETE FROM platform_settings WHERE key=?').run('post-thumbnail:'+req.params.postId);
   res.json({ok:true});
  });
 }
