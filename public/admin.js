@@ -237,8 +237,7 @@ function managedPostThumbnail(post){
  }else{
   let embed='';
   if(post.type==='Instagram'&&host==='instagram.com'){
-   const m=url.pathname.match(/^\/(reel|p|tv)\/([\w-]+)\/?$/);
-   if(m)embed='https://www.instagram.com/'+m[1]+'/'+m[2]+'/embed/';
+   return '<span class="managed-thumb managed-thumb-empty" aria-label="Instagram post">'+instagramPreviewIcon()+'</span>';
   }else if(post.type==='Google Drive'&&host==='drive.google.com'){
    const id=url.pathname.match(/^\/file\/d\/([\w-]+)/)?.[1]||url.searchParams.get('id');
    if(/^[\w-]{10,}$/.test(id||''))embed='https://drive.google.com/file/d/'+id+'/preview';
